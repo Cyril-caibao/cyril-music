@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:icon="@mipmap/ic_launcher" android:enabled="true" android:shortcutId="cyr_studio" android:shortcutShortLabel="@string/cyr_short_short" android:shortcutLongLabel="@string/cyr_short_long">
+        <intent android:targetPackage="com.multitrack.app" android:action="android.intent.action.VIEW" android:targetClass="com.cyril.app.MainActivity" />
+    </shortcut>
+    <shortcut android:icon="@mipmap/ic_launcher" android:enabled="true" android:shortcutId="cyl_editor" android:shortcutShortLabel="@string/cyl_short_short" android:shortcutLongLabel="@string/cyl_short_long">
+        <intent android:targetPackage="com.multitrack.app" android:action="android.intent.action.VIEW" android:targetClass="com.cyril.app.StemEditorActivity" />
+    </shortcut>
+</shortcuts>

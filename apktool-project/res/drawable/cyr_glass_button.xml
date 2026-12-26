@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 基底：整块冷色玻璃，不再用内缩层，避免出现“小胶囊错位” -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="22dp" />
+            <gradient
+                android:angle="135"
+                android:startColor="#4D1B2A44"
+                android:centerColor="#2E1E3A5C"
+                android:endColor="#1A08101E" />
+            <stroke android:width="1dp" android:color="#66FFFFFF" />
+        </shape>
+    </item>
+    <!-- 顶部高光：整块渐隐，不做 bottom inset -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="22dp" />
+            <gradient
+                android:angle="90"
+                android:startColor="#55FFFFFF"
+                android:centerColor="#12FFFFFF"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+    <!-- 斜向折射带：整块，轻微偏心 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="22dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#00FFFFFF"
+                android:centerColor="#2EFFFFFF"
+                android:endColor="#00FFFFFF"
+                android:centerX="0.22"
+                android:centerY="0.18" />
+        </shape>
+    </item>
+    <!-- 底部冷色反光 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="22dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#00000000"
+                android:centerColor="#124FA3FF"
+                android:endColor="#22081A33" />
+        </shape>
+    </item>
+</layer-list>

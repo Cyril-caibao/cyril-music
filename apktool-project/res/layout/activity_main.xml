@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:id="@id/root" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/bg" android:layout_width="fill_parent" android:layout_height="fill_parent" android:scaleType="centerCrop" android:contentDescription="@null" />
+    <View android:id="@id/scrim" android:background="@drawable/scrim" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+    <LinearLayout android:orientation="vertical" android:id="@id/content" android:paddingLeft="12.0dip" android:paddingRight="12.0dip" android:paddingBottom="8.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="10.0dip" android:paddingBottom="2.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <LinearLayout android:orientation="vertical" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                <TextView android:textSize="24.0sp" android:textStyle="bold" android:textColor="#ffffffff" android:id="@id/tvTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CyrilCodec" android:shadowColor="#66000000" android:shadowDx="0.0" android:shadowDy="2.0" android:shadowRadius="8.0" android:letterSpacing="0.01" />
+                <TextView android:textSize="9.0sp" android:textColor="#a6ffffff" android:id="@id/tvSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="神经音频编解码 · v2.2.1" />
+            </LinearLayout>
+            <TextView android:textSize="10.0sp" android:id="@id/btnBg" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🎨 背景" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:id="@id/cardMode" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip">
+            <TextView android:textSize="9.0sp" android:textColor="#99ffffff" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="编码模式" android:letterSpacing="0.06" />
+            <RadioGroup android:orientation="horizontal" android:id="@id/rgMode" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="1.0dip">
+                <RadioButton android:textSize="12.0sp" android:textColor="#ffffffff" android:id="@id/rbNeural" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="神经 24kbps" android:layout_weight="1.0" android:buttonTint="#ffffffff" />
+                <RadioButton android:textSize="12.0sp" android:textColor="#ffffffff" android:id="@id/rbClassic" android:layout_width="0.0dip" android:layout_height="wrap_content" android:checked="true" android:text="高保真（好听）" android:layout_weight="1.0" android:buttonTint="#ffffffff" />
+            </RadioGroup>
+            <FrameLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="3.0dip">
+                <Spinner android:id="@id/spQuality" android:paddingLeft="12.0dip" android:paddingRight="30.0dip" android:layout_width="fill_parent" android:layout_height="42.0dip" />
+                <TextView android:textSize="12.0sp" android:textColor="#ccffffff" android:layout_gravity="end|center" android:focusable="false" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="14.0dip" android:text="▾" />
+            </FrameLayout>
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:id="@id/cardActions" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="6.0dip">
+            <Button android:textSize="12.0sp" android:id="@id/btnPickAudio" android:background="@null" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="① 选音频并编码" android:stateListAnimator="@null" />
+            <Button android:textSize="12.0sp" android:id="@id/btnPickCyr" android:background="@null" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="② 选 .cyr 解码播放" android:stateListAnimator="@null" />
+            <LinearLayout android:orientation="horizontal" android:id="@id/navRow" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="6.0dip">
+                <Button android:textSize="12.0sp" android:textColor="#ff8fa3b8" android:id="@id/btnNavPlay" android:background="@drawable/cyr_glass_tab" android:backgroundTint="@null" android:layout_width="0.0dip" android:layout_marginStart="3.0dip" android:layout_marginEnd="3.0dip" android:layout_marginTop="2.0dip" android:layout_marginBottom="2.0dip" android:layout_height="38.0dip" android:text="播放" android:layout_weight="1.0" android:minHeight="0.0dip" android:paddingTop="0.0dip" android:paddingBottom="0.0dip" android:stateListAnimator="@null" />
+                <Button android:textSize="12.0sp" android:textColor="#ff9be0c8" android:id="@id/btnNavCyl" android:background="@drawable/cyr_glass_tab" android:backgroundTint="@null" android:layout_width="0.0dip" android:layout_marginStart="3.0dip" android:layout_marginEnd="3.0dip" android:layout_marginTop="2.0dip" android:layout_marginBottom="2.0dip" android:layout_height="38.0dip" android:text="多轨" android:layout_weight="1.0" android:minHeight="0.0dip" android:paddingTop="0.0dip" android:paddingBottom="0.0dip" android:stateListAnimator="@null" />
+                <Button android:textSize="12.0sp" android:textColor="#ff8fe3ff" android:id="@id/btnNavCyr" android:background="@drawable/cyr_glass_tab_active_cyr" android:backgroundTint="@null" android:layout_width="0.0dip" android:layout_marginStart="3.0dip" android:layout_marginEnd="3.0dip" android:layout_marginTop="2.0dip" android:layout_marginBottom="2.0dip" android:layout_height="38.0dip" android:text="CYR" android:layout_weight="1.0" android:minHeight="0.0dip" android:paddingTop="0.0dip" android:paddingBottom="0.0dip" android:stateListAnimator="@null" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="7.0dip">
+            <TextView android:textSize="9.0sp" android:textColor="#b8ffffff" android:ellipsize="end" android:id="@id/tvScan" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="准备扫描…" android:maxLines="1" android:layout_weight="1.0" />
+            <ProgressBar android:id="@id/scanBar" android:visibility="gone" android:layout_width="14.0dip" android:layout_height="14.0dip" android:layout_marginLeft="6.0dip" android:indeterminateTint="#ffffffff" style="?android:progressBarStyleSmall" />
+            <TextView android:textSize="9.0sp" android:id="@id/btnStopScan" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6.0dip" android:text="停止" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="3.0dip">
+            <Button android:textSize="11.0sp" android:id="@id/btnScan" android:background="@null" android:layout_width="0.0dip" android:layout_height="wrap_content" android:minHeight="38.0dip" android:text="扫描 .cyr" android:layout_weight="1.0" android:stateListAnimator="@null" />
+            <Button android:textSize="11.0sp" android:id="@id/btnScanFolder" android:background="@null" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_marginLeft="5.0dip" android:minHeight="38.0dip" android:text="选文件夹" android:layout_weight="1.0" android:stateListAnimator="@null" />
+        </LinearLayout>
+        <ListView android:id="@id/list" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="6.0dip" android:divider="@null" android:dividerHeight="0.0dip" android:layout_weight="1.0" />
+        <TextView android:textSize="8.0sp" android:textColor="#99ffffff" android:ellipsize="end" android:id="@id/tvInfo" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:maxLines="2" />
+        <TextView android:textSize="9.0sp" android:textColor="#e6ffffff" android:ellipsize="end" android:id="@id/tvStatus" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:text="就绪" android:maxLines="1" />
+        <ProgressBar android:id="@id/progress" android:visibility="invisible" android:layout_width="fill_parent" android:layout_height="2.0dip" android:layout_marginTop="2.0dip" android:max="1000" android:progressTint="#ffffffff" android:progressBackgroundTint="#26ffffff" style="?android:progressBarStyleHorizontal" />
+        <LinearLayout android:orientation="vertical" android:id="@id/cardPlayer" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="6.0dip">
+            <com.cyril.app.RingView android:id="@id/ring" android:layout_width="fill_parent" android:layout_height="150.0dip" android:layout_marginTop="2.0dip" />
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <TextView android:textSize="11.0sp" android:textColor="#ffffffff" android:ellipsize="middle" android:id="@id/tvNow" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="未载入音频" android:maxLines="1" android:shadowColor="#59000000" android:shadowDx="0.0" android:shadowDy="1.0" android:shadowRadius="4.0" android:layout_weight="1.0" />
+                <TextView android:textSize="9.0sp" android:textColor="#b3ffffff" android:id="@id/tvTime" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8.0dip" android:text="00:00 / 00:00" />
+            </LinearLayout>
+            <SeekBar android:id="@id/playBar" android:layout_width="fill_parent" android:layout_height="26.0dip" android:layout_marginTop="0.0dip" android:max="1000" android:progress="0" android:paddingStart="0.0dip" android:paddingEnd="0.0dip" android:progressTint="#ffffffff" android:progressBackgroundTint="#40ffffff" android:thumbTint="#ffffffff" />
+            <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="7.0dip">
+                <Button android:enabled="false" android:textSize="12.0sp" android:id="@id/btnPlay" android:background="@null" android:layout_width="0.0dip" android:layout_height="wrap_content" android:minHeight="42.0dip" android:text="▶ 播放" android:layout_weight="1.2" android:stateListAnimator="@null" />
+                <Button android:enabled="false" android:textSize="12.0sp" android:id="@id/btnStop" android:background="@null" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_marginLeft="5.0dip" android:minHeight="42.0dip" android:text="■ 停止" android:layout_weight="1.0" android:stateListAnimator="@null" />
+                <Button android:textSize="12.0sp" android:id="@id/btnSaveWav" android:background="@null" android:layout_width="0.0dip" android:layout_height="wrap_content" android:minHeight="42.0dip" android:text="⤓ WAV" android:layout_weight="1.0" android:stateListAnimator="@null" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:textSize="30.0sp" android:textStyle="bold" android:textColor="#ff05301c" android:gravity="center" android:layout_gravity="end|bottom|center" android:id="@id/fabNote" android:background="@drawable/fab_note" android:paddingBottom="4.0dip" android:layout_width="56.0dip" android:layout_height="56.0dip" android:layout_marginBottom="18.0dip" android:text="♪" android:includeFontPadding="false" android:contentDescription="三界面切换" android:layout_marginEnd="18.0dip" android:elevation="8.0dip" />
+</FrameLayout>
