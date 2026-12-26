@@ -106,6 +106,11 @@ public final class CyrCylMeta {
         try { return CylCodec.nativeMetaSummary(path); } catch (Throwable t) { return ""; }
     }
 
+    /** 读取 CYL 专属歌词块（type 9）；与 FLAC 歌词一样返回 UTF-8 文本，没有则 null。 */
+    public static String lyrics(String path) {
+        try { return CylCodec.nativeMetaLyrics(path); } catch (Throwable t) { return null; }
+    }
+
     /** 构建 FLAC PICTURE 块 payload（与 METADATA_BLOCK_PICTURE 同构）。 */
     public static byte[] buildPicture(int picType, String mime, String description,
                                       int width, int height, int depth, int colors, byte[] data) {

@@ -1939,6 +1939,57 @@
     :goto_d
     invoke-interface {v8}, Landroidx/compose/runtime/Composer;->endReplaceableGroup()V
 
+    # 4.0.66 修复 VerifyError：原实现覆盖了后续仍要用的 v2(源码信息字符串)等活跃寄存器。
+    # 注意：iget-object(22c) 只能用 v0~v15；这里只用本方法后续会先写后读的 v1/v13/v15 作临时寄存器，
+    # 构造参数按顺序放进 v124..v126 以使用 invoke-direct/range。
+    move-object/from16 v1, p0
+
+    iget-object v13, v1, Lcom/multitrack/app/player/ui/TagEditorDialogKt$TagEditorDialog$3$1;->$context:Landroid/content/Context;
+
+    iget-object v15, v1, Lcom/multitrack/app/player/ui/TagEditorDialogKt$TagEditorDialog$3$1;->$songs:Ljava/util/List;
+
+    new-instance v124, Lcom/cyril/app/CyrCoverExportClick;
+
+    move-object/from16 v125, v13
+
+    move-object/from16 v126, v15
+
+    invoke-direct/range {v124 .. v126}, Lcom/cyril/app/CyrCoverExportClick;-><init>(Landroid/content/Context;Ljava/util/List;)V
+
+    check-cast v124, Lkotlin/jvm/functions/Function0;
+
+    move-object/from16 v95, v124
+
+    sget-object v145, Lcom/multitrack/app/player/ui/CyrCoverExportLabel;->INSTANCE:Lcom/multitrack/app/player/ui/CyrCoverExportLabel;
+
+    check-cast v145, Lkotlin/jvm/functions/Function3;
+
+    move-object/from16 v104, v145
+
+    const/16 v96, 0x0
+
+    const/16 v97, 0x0
+
+    const/16 v98, 0x0
+
+    const/16 v99, 0x0
+
+    const/16 v100, 0x0
+
+    const/16 v101, 0x0
+
+    const/16 v102, 0x0
+
+    const/16 v103, 0x0
+
+    const v106, 0x30000006
+
+    const/16 v107, 0x1fe
+
+    move-object/from16 v105, v8
+
+    invoke-static/range {v95 .. v107}, Landroidx/compose/material3/ButtonKt;->TextButton(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLandroidx/compose/ui/graphics/Shape;Landroidx/compose/material3/ButtonColors;Landroidx/compose/material3/ButtonElevation;Landroidx/compose/foundation/BorderStroke;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+
     invoke-static {v8}, Landroidx/compose/runtime/ComposerKt;->sourceInformationMarkerEnd(Landroidx/compose/runtime/Composer;)V
 
     nop

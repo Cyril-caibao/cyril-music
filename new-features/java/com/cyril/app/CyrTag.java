@@ -95,7 +95,23 @@ public final class CyrTag {
     public static String lyricsFor(String path) {
         Map<String, String> tags = read(path);
         String v = first(tags, LYRICS_KEY, UNSYNCED_KEY, SYNCED_KEY);
-        return decodeMaybeBase64(v);
+        String out = decodeMaybeBase64(v);
+        if (out != null && out.length() > 0) return out;
+        // 与 FLAC 歌词块对齐：Vorbis Comment 没有歌词时，读取 CYL 专属歌词块（type 9，[u32 长度][UTF-8]）。
+        if (isCyl(path)) {
+            try {
+                byte[] blk = readCylBlock(path, 9);
+                if (blk != null && blk.length > 4) {
+                    int n = CyrFmt.le32(blk, 0);
+                    if (n > 0 && n <= blk.length - 4) {
+                        String s = new String(blk, 4, n, StandardCharsets.UTF_8);
+                        if (s.length() > 0) return s;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
     }
 
     /** 标签编辑器初始值：已有歌词回填，没有则空串。 */
@@ -230,6 +246,9 @@ public final class CyrTag {
             writeLe32(payload, 0, lb.length);
             System.arraycopy(lb, 0, payload, 4, lb.length);
             replace.put(9, payload);
+        } else {
+            // FLAC 语义：歌词清空后不应残留旧歌词块；否则下次读取又会把旧歌词翻出来。
+            remove.add(9);
         }
         if (pictureBlock != null && pictureBlock.length > 0) replace.put(10, pictureBlock);
         else if (removePicture) remove.add(10);
@@ -464,6 +483,7 @@ public final class CyrTag {
         int p = off;
         if (p + 4 > end) return;
         int vlen = CyrFmt.le32(b, p);
+        if (vlen < 0 || vlen > end - p - 4) return;
         p += 4 + vlen;
         if (p + 4 > end) return;
         int count = CyrFmt.le32(b, p);
@@ -488,7 +508,8 @@ public final class CyrTag {
             if (b == null || b.length < 32) return null;
             int p = 0;
             int type = CyrFmt.le32(b, p); p += 4;
-            if (type != 3 && type != 0) return null;
+            // FLAC PICTURE 类型 0..20 都是合法图片；封面前、封底、内页等都按库封面提取。
+            if (type < 0 || type > 20) return null;
             int mimeLen = CyrFmt.le32(b, p); p += 4;
             if (mimeLen < 0 || mimeLen > 64 || p + mimeLen + 16 > b.length) return null;
             p += mimeLen;

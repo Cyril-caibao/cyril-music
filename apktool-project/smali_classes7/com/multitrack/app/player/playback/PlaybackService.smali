@@ -611,6 +611,10 @@
     .line 97
     nop
 
+    # 4.0.67: 禁用 ExoPlayer 自动音频焦点/becoming-noisy 暂停，修掉系统焦点波动、蓝牙/路由广播导致的“莫名暂停”。
+    # setAudioAttributes 第二参 handleAudioFocus=false；setHandleAudioBecomingNoisy=false。
+    const/4 v2, 0x0
+
     .line 92
     invoke-virtual {v0, v1, v2}, Landroidx/media3/exoplayer/ExoPlayer$Builder;->setAudioAttributes(Landroidx/media3/common/AudioAttributes;Z)Landroidx/media3/exoplayer/ExoPlayer$Builder;
 

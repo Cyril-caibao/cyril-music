@@ -318,22 +318,49 @@ public final class CyrSpatial {
         } catch (Throwable ignored) { }
         for (int i = 0; i < chosen.size() && i < 8; i++) {
             Object c = chosen.get(i);
-            Obj o = new Obj();
-            o.clip = c;
             String cn = "";
             try { cn = CyrFfmpeg.clipNameOf(c); } catch (Throwable ignored) { }
             if (cn == null || cn.trim().isEmpty()) cn = "片段 " + (i + 1);
-            o.source = cn;
-            o.name = (i == 0 ? "主对象" : "对象 " + (i + 1)) + " · " + shortText(cn, 14);
-            o.colorIndex = i % PALETTE.length;
-            float[] pos = DEFAULT_POS[i % DEFAULT_POS.length];
-            o.nx = pos[0];
-            o.ny = pos[1];
-            o.nz = pos[2];
-            o.gainDb = 0f;
-            o.spread = 0.25f;
-            o.enabled = true;
-            st.objects.add(o);
+            // 4.0.58：多声道 CYL 导入后的片段（3~8 声道）按 FLAC 多声道语义展开为逐声道床对象；
+            // 解码源 WAV 已在 CyrFfmpeg.SOURCES 登记，声道 3+ 直接分块读取，不再只取 L/R。
+            PcmBuffer cpcm = null;
+            int cch = 0;
+            boolean expand = false;
+            try {
+                cpcm = CyrFfmpeg.clipPcmOf(c);
+                cch = cpcm == null ? 0 : cpcm.getChannels();
+                expand = cch > 2 && cch <= 8 && CyrFfmpeg.pcmSourceFile(cpcm) != null;
+            } catch (Throwable ignored) { }
+            int parts = expand ? cch : 1;
+            for (int pc = 0; pc < parts && st.objects.size() < 16; pc++) {
+                Obj o = new Obj();
+                o.clip = c;
+                o.source = cn;
+                int seq = st.objects.size();
+                if (expand) {
+                    o.pcm = cpcm;
+                    o.channelIndex = pc;
+                    String chn = Panel.bedChannelName(cch, pc);
+                    o.name = (i == 0 ? "主对象" : "对象 " + (i + 1)) + " · " + shortText(cn, 10) + "·" + chn;
+                    float[] pos = Panel.bedPosition(cch, pc);
+                    o.nx = pos[0];
+                    o.ny = pos[1];
+                    o.nz = pos[2];
+                    o.gainDb = "LFE".equals(chn) ? -3f : 0f;
+                    o.spread = 0.20f;
+                } else {
+                    o.name = (i == 0 ? "主对象" : "对象 " + (i + 1)) + " · " + shortText(cn, 14);
+                    float[] pos = DEFAULT_POS[seq % DEFAULT_POS.length];
+                    o.nx = pos[0];
+                    o.ny = pos[1];
+                    o.nz = pos[2];
+                    o.gainDb = 0f;
+                    o.spread = 0.25f;
+                }
+                o.colorIndex = seq % PALETTE.length;
+                o.enabled = true;
+                st.objects.add(o);
+            }
         }
         st.syncParams();
     }
@@ -2039,7 +2066,7 @@ public final class CyrSpatial {
             }, "cyr-spatial-decode").start();
         }
 
-        String bedChannelName(int total, int ch) {
+        static String bedChannelName(int total, int ch) {
             if (total <= 2) return ch == 0 ? "L" : "R";
             if (total >= 12) {
                 switch (ch) {
@@ -2073,7 +2100,7 @@ public final class CyrSpatial {
             return "CH" + (ch + 1);
         }
 
-        float[] bedPosition(int total, int ch) {
+        static float[] bedPosition(int total, int ch) {
             String nm = bedChannelName(total, ch);
             if (nm.equals("FL")) return new float[]{0.20f, 0.45f, 0.82f};
             if (nm.equals("FR")) return new float[]{0.80f, 0.45f, 0.82f};
@@ -2761,7 +2788,7 @@ public final class CyrSpatial {
                                         CyrSpatialEngine.Layout lay) {
         CyrSpatialEngine.RoomModel rm = CyrSpatialEngine.roomModel(params);
         StringBuilder sb = new StringBuilder(4096);
-        sb.append("{\"format\":\"cyr_spatial_objects\",\"version\":2,\"generator\":\"CyrilMusic 4.0.57 CyrSpatial\",");
+        sb.append("{\"format\":\"cyr_spatial_objects\",\"version\":2,\"generator\":\"CyrilMusic 4.0.68 CyrSpatial\",");
         sb.append("\"room\":{\"width_m\":").append(f3(params.roomW))
                 .append(",\"depth_m\":").append(f3(params.roomD))
                 .append(",\"height_m\":").append(f3(params.roomH))

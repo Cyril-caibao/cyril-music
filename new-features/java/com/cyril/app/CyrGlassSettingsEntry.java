@@ -17,6 +17,7 @@ public final class CyrGlassSettingsEntry {
 
     public static void install(final Activity activity) {
         if (activity == null) return;
+        CyrActivityRef.set(activity);
         CyrArtist.init(activity);
         View content = activity.findViewById(android.R.id.content);
         if (!(content instanceof FrameLayout)) return;

@@ -49,6 +49,11 @@ public final class CyrPlay {
     /** 给 PlaybackManager.toMediaItem 用：返回真正可以播的 uri。 */
     public static String uri(SongEntity s) {
         try {
+            String rawUri = s.getUri();
+            if (rawUri != null && rawUri.startsWith("cylcue://")) {
+                // 4.0.61：CUE 虚拟分轨 → 通过 content:// 按区间解码（SEEKTABLE 直接寻址）
+                return cueUri(rawUri, s);
+            }
             String path = s.getPath();
             if (path == null) return s.getUri();
             String low = path.toLowerCase(Locale.US);
@@ -70,15 +75,44 @@ public final class CyrPlay {
     }
 
     private static String contentUri(String path, long mtime, long size, String title) {
+        return contentUriRange(path, mtime, size, title, -1L, -1L);
+    }
+
+    private static String contentUriRange(String path, long mtime, long size, String title,
+                                          long cs, long ce) {
         String p64 = Base64.encodeToString(path.getBytes(StandardCharsets.UTF_8),
                 Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-        return new Uri.Builder().scheme("content").authority(CyrAudioProvider.AUTHORITY)
+        Uri.Builder b = new Uri.Builder().scheme("content").authority(CyrAudioProvider.AUTHORITY)
                 .appendPath("play")
                 .appendQueryParameter("p", p64)
                 .appendQueryParameter("m", String.valueOf(mtime))
                 .appendQueryParameter("s", String.valueOf(size))
-                .appendQueryParameter("t", title == null ? "" : title)
-                .build().toString();
+                .appendQueryParameter("t", title == null ? "" : title);
+        if (ce > cs && cs >= 0) {
+            b.appendQueryParameter("cs", String.valueOf(cs));
+            b.appendQueryParameter("ce", String.valueOf(ce));
+        }
+        return b.build().toString();
+    }
+
+    /** CUE 虚拟分轨的 SongEntity.uri 形如 cylcue://track?p=..&m=..&s=..&cs=..&ce=..&t=.. */
+    private static String cueUri(String rawUri, SongEntity s) throws Exception {
+        Uri u = Uri.parse(rawUri);
+        String p64 = u.getQueryParameter("p");
+        if (p64 == null || p64.length() == 0) return s.getUri();
+        byte[] raw = Base64.decode(p64, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        String path = new String(raw, StandardCharsets.UTF_8);
+        long mtime = parseQ(u.getQueryParameter("m"), s.getMtime());
+        long size = parseQ(u.getQueryParameter("s"), s.getSizeBytes());
+        long cs = parseQ(u.getQueryParameter("cs"), -1L);
+        long ce = parseQ(u.getQueryParameter("ce"), -1L);
+        String title = u.getQueryParameter("t");
+        if (title == null || title.length() == 0) title = s.getTitle();
+        return contentUriRange(path, mtime, size, title, cs, ce);
+    }
+
+    private static long parseQ(String v, long def) {
+        try { return v == null ? def : Long.parseLong(v); } catch (Throwable t) { return def; }
     }
 
     public static boolean isCyrFile(String path) {
@@ -113,13 +147,54 @@ public final class CyrPlay {
     }
 
     static File cacheFile(String path, long mtime, long size) {
+        return cacheFileKey(path, mtime, size, null);
+    }
+
+    /** 4.0.61：CUE 分轨的区间解码缓存，key 含起止采样，避免与整曲缓存混用。 */
+    static File cueCacheFile(String path, long mtime, long size, long cs, long ce) {
+        return cacheFileKey(path, mtime, size, cs + "-" + ce);
+    }
+
+    private static File cacheFileKey(String path, long mtime, long size, String extra) {
         Context c = AppCtxProvider.app();
         if (c == null || path == null) return null;
         String suffix = suffixOf(path);
-        String key = Integer.toHexString((CACHE_VERSION + ":" + path + ":" + mtime + ":" + size).hashCode());
+        String key = Integer.toHexString((CACHE_VERSION + ":" + path + ":" + mtime + ":" + size
+                + (extra == null ? "" : ":cue:" + extra)).hashCode());
         File dir = new File(c.getFilesDir(), "cyr_cache");
         if (!dir.exists()) dir.mkdirs();
         return new File(dir, "c" + key + suffix);
+    }
+
+    /** 4.0.61：CUE 分轨/区间缓存。优先用 SEEKTABLE 定位点直接寻址解码，输出 16bit 立体声 WAV。 */
+    static void decodeCylRangeToCache(String path, File out, long cs, long ce, String title) throws Exception {
+        if (out == null) throw new Exception("缓存路径为空");
+        if (out.exists() && out.length() > 0) return;
+        File tmp = new File(out.getParentFile(), out.getName() + ".part" + System.nanoTime());
+        long fh = CylCodec.nativeOpen(path);
+        if (fh == 0) throw new Exception("CYL 打不开：" + CylCodec.lastError());
+        try {
+            long total = CylCodec.nativeFrames(fh);
+            if (cs < 0) cs = 0;
+            if (total > 0 && cs > total) cs = total;
+            if (ce > total && total > 0) ce = total;
+            if (ce <= cs) throw new Exception("CUE 分轨区间为空");
+            int rc = CylCodec.nativeDecodeSeekToWav(fh, tmp.getAbsolutePath(), null, cs, ce - cs);
+            if (rc != 0) throw new Exception("CUE 分轨解码失败(" + rc + ")：" + CylCodec.lastError());
+        } finally {
+            try { CylCodec.nativeClose(fh); } catch (Throwable ignored) { }
+        }
+        if (!tmp.exists() || tmp.length() <= 0) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            throw new Exception("CUE 分轨解码输出为空");
+        }
+        try { CyrDspTag.applyWav(tmp); } catch (Throwable ignored) { }
+        if (!tmp.renameTo(out)) {
+            replaceToCache(tmp, out);
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
     }
 
     /** ContentProvider 用：阻塞解到缓存（在 ExoPlayer 读取线程执行）。 */

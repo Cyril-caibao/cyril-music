@@ -98,6 +98,9 @@
 .method public static native nativeDecodeRangeToWav(JLjava/lang/String;[FIJJ)I
 .end method
 
+.method public static native nativeDecodeSeekToWav(JLjava/lang/String;[FJJ)I
+.end method
+
 .method public static native nativeDecodeToWav(JLjava/lang/String;[FI)I
 .end method
 

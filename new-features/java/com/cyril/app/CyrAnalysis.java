@@ -115,7 +115,68 @@ public final class CyrAnalysis {
             if (sm != null && !sm.isEmpty()) notes.add(sm);
         } catch (Throwable ignored) {
         }
+        // 4.0.59：把 CYL 里与 FLAC 同构的元数据块（SEEKTABLE / CUE / APPLICATION / PICTURE）接到剖析页。
+        try {
+            long[] sp = CyrCylMeta.seekPoints(path);
+            int n = sp == null ? 0 : sp.length / 3;
+            if (n > 0) {
+                long first = sp[0], last = sp[(n - 1) * 3];
+                notes.add("SEEKTABLE：" + n + " 个定位点 · " + secText(first, rate) + "–" + secText(last, rate));
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            byte[] cueBytes = CyrCylMeta.cuesheet(path);
+            CyrCueSheet cue = CyrCueSheet.parse(cueBytes);
+            if (cue != null) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("CUE 提示表：").append(cue.isCd ? "CD" : "非 CD")
+                  .append(" · ").append(cue.tracks.size()).append(" 轨");
+                if (cue.leadInSamples > 0 && rate > 0) {
+                    sb.append(" · lead-in ").append(secText(cue.leadInSamples, rate));
+                }
+                if (!cue.tracks.isEmpty() && rate > 0) {
+                    CyrCueSheet.Track t0 = cue.tracks.get(0);
+                    CyrCueSheet.Track tz = cue.tracks.get(cue.tracks.size() - 1);
+                    sb.append(" · 首轨 ").append(secText(t0.offsetSamples, rate))
+                      .append(" / 末轨 ").append(secText(tz.offsetSamples, rate));
+                }
+                notes.add(sb.toString());
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            byte[] app = CyrCylMeta.application(path);
+            if (app != null && app.length >= 4) {
+                String id = CyrCylMeta.applicationId(app);
+                notes.add("APPLICATION：" + (id.isEmpty() ? "????" : id) + " · " + Math.max(0, app.length - 4) + " B 负载");
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            byte[] pic = CyrCylMeta.picture(path);
+            if (pic != null && pic.length >= 32) {
+                int type = le32(pic, 0);
+                int ml = le32(pic, 4);
+                if (ml >= 0 && ml <= 64 && 8 + ml + 4 <= pic.length) {
+                    String mime = new String(pic, 8, ml, java.nio.charset.StandardCharsets.US_ASCII);
+                    int p = 8 + ml;
+                    int descLen = le32(pic, p);
+                    p += 4;
+                    if (descLen >= 0 && p + descLen + 20 <= pic.length) {
+                        int dl = le32(pic, p + descLen + 16);
+                        notes.add("PICTURE：type " + type + " · " + (mime.isEmpty() ? "未知 MIME" : mime)
+                                + " · " + Math.max(0, dl) + " B");
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (duration > 0 && f.length() > 0) {
+            notes.add("容器实际平均码率：" + (f.length() * 8000L / duration) + " kbps（FLAC 语义参考）");
+        }
         notes.add("多轨原生解码；首次播放生成 WAV 缓存，剖析不依赖 MediaExtractor");
+        notes.add("CUE 分轨播放/导入 · SEEKTABLE 直接寻址 · CUESHEET/APPLICATION 写入：主界面「CYL 工具」入口");
         return new AudioSpec("CYL", codec, rate, bits, ch, bitrate, duration,
                 f.length(), Boolean.TRUE, Boolean.FALSE, null, notes);
     }
@@ -162,6 +223,11 @@ public final class CyrAnalysis {
         notes.add("CYR 头 48 字节；独立解码器，不交给 MediaExtractor");
         return new AudioSpec("CYR", codec, rate, bits, ch, bitrate, duration,
                 f.length(), lossless ? Boolean.TRUE : Boolean.FALSE, vbr ? Boolean.TRUE : Boolean.FALSE, null, notes);
+    }
+
+    private static String secText(long samples, int rate) {
+        if (rate <= 0) return "0.00s";
+        return String.format(Locale.US, "%.2fs", samples / (double) rate);
     }
 
     private static int le16(byte[] b, int o) {

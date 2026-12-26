@@ -174,7 +174,9 @@ public final class CyrFmt {
             if (r.read(h) < 36) return "CYL";
             if (h[0] != 'C' || h[1] != 'Y' || h[2] != 'L' || h[3] != '1') return "CYL";
             int rate = le32(h, 12), bits = h[8] & 0xff, ch = h[9] & 0xff, stems = le16(h, 30);
-            return "CYL " + kfmt(rate) + "/" + bits + (stems > 1 ? "·" + stems + "轨" : "");
+            return "CYL " + kfmt(rate) + "/" + bits
+                    + (ch > 2 ? " " + ch + "ch" : "")
+                    + (stems > 1 ? "·" + stems + "轨" : "");
         } catch (Throwable t) {
             return "CYL";
         }

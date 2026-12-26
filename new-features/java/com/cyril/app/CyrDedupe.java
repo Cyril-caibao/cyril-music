@@ -48,9 +48,16 @@ public final class CyrDedupe {
         Map<String, SongEntity> keep = new LinkedHashMap<>();
         for (SongEntity s : songs) {
             if (s == null) continue;
-            String key = key(s.getPath());
-            if (key == null || key.length() == 0) {
-                key = "path:" + s.getPath();
+            String uri = s.getUri();
+            String key;
+            if (uri != null && uri.startsWith("cylcue://")) {
+                // 4.0.61：CUE 虚拟分轨共用同一个 CYL 路径，不能按文件名互相去重
+                key = "cue:" + uri;
+            } else {
+                key = key(s.getPath());
+                if (key == null || key.length() == 0) {
+                    key = "path:" + s.getPath();
+                }
             }
             SongEntity old = keep.get(key);
             if (old == null || quality(s) > quality(old)) {

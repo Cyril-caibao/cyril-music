@@ -599,6 +599,112 @@ JNIEXPORT jint JNICALL JNI_FN(nativeDecodeRangeToWav)(JNIEnv *env, jclass cl, jl
     return rc;
 }
 
+/* 4.0.61：SEEKTABLE 直接寻址解码（CUE 分轨/区间播放用）。
+   从 type=12 SEEKTABLE 选最后一个 sample<=off 的定位点 fseek 到其帧偏移，
+   顺序解码丢弃 off 之前样本；输出恒为 16bit/2 声道 WAV（多声道自动折成立体声）。 */
+JNIEXPORT jint JNICALL JNI_FN(nativeDecodeSeekToWav)(JNIEnv *env, jclass cl, jlong h,
+                                                     jstring outPath, jfloatArray gains,
+                                                     jlong off, jlong len) {
+    (void)cl;
+    g_err[0] = 0;
+    CylReader *r = (CylReader *)(intptr_t)h;
+    if (!r || !outPath) return -1;
+    CylInfo info;
+    if (cyl_info(r, &info) != 0) { snprintf(g_err, sizeof g_err, "读取容器信息失败"); return -2; }
+    if (off < 0) off = 0;
+    if ((uint64_t)off > info.total_samples) off = (jlong)info.total_samples;
+    uint64_t n_out = len > 0 ? (uint64_t)len : info.total_samples;
+    if ((uint64_t)off + n_out > info.total_samples) n_out = info.total_samples - (uint64_t)off;
+
+    float *g = NULL; jfloatArray ga = NULL; jint glen = 0;
+    if (gains) {
+        ga = gains;
+        glen = (*env)->GetArrayLength(env, ga);
+        g = (*env)->GetFloatArrayElements(env, ga, NULL);
+    }
+    int32_t gq[64];
+    for (int i = 0; i < (int)info.n_stems && i < 64; i++) {
+        float v = 1.0f;
+        if (g && i < glen) v = g[i];
+        if (v < 0) v = 0;
+        if (v > 4) v = 4;
+        gq[i] = (int32_t)(v * 32768.0f + 0.5f);
+    }
+
+    int ch = info.channels;
+    int blk = (int)info.block_size;
+    if (blk <= 0) blk = 4096;
+    int32_t *acc = (int32_t *)calloc((size_t)blk * (size_t)ch, sizeof(int32_t));
+    int16_t *ob = (int16_t *)malloc(sizeof(int16_t) * (size_t)blk * 2);
+    if (!acc || !ob) {
+        free(acc); free(ob);
+        if (g) (*env)->ReleaseFloatArrayElements(env, ga, g, JNI_ABORT);
+        snprintf(g_err, sizeof g_err, "内存不足");
+        return -4;
+    }
+    const char *op = (*env)->GetStringUTFChars(env, outPath, NULL);
+    FILE *f = fopen(op, "wb");
+    if (!f) {
+        snprintf(g_err, sizeof g_err, "无法写入 WAV");
+        if (op) (*env)->ReleaseStringUTFChars(env, outPath, op);
+        free(acc); free(ob);
+        if (g) (*env)->ReleaseFloatArrayElements(env, ga, g, JNI_ABORT);
+        return -5;
+    }
+    if (write_wav_header(f, (int)info.sample_rate, 2, 16, n_out)) {
+        fclose(f); if (op) (*env)->ReleaseStringUTFChars(env, outPath, op);
+        free(acc); free(ob);
+        if (g) (*env)->ReleaseFloatArrayElements(env, ga, g, JNI_ABORT);
+        snprintf(g_err, sizeof g_err, "写 WAV 头失败");
+        return -6;
+    }
+
+    int rc = 0;
+    int shift = (int)info.bit_depth - 16;
+    for (uint64_t st = 0; st < n_out; st += (uint64_t)blk) {
+        int n = (int)((n_out - st) < (uint64_t)blk ? (n_out - st) : (uint64_t)blk);
+        memset(acc, 0, sizeof(int32_t) * (size_t)n * (size_t)ch);
+        uint64_t got = 0;
+        if (cyl_read_mix_seek(r, (uint64_t)off + st, (uint64_t)n, gq, acc, &got,
+                              g_err, sizeof g_err) || (int)got != n) {
+            rc = -7;
+            if (!g_err[0]) snprintf(g_err, sizeof g_err, "SEEKTABLE 定位解码失败");
+            break;
+        }
+        for (int i = 0; i < n; i++) {
+            int64_t l, rr;
+            if (ch == 1) {
+                l = rr = acc[i];
+            } else if (ch == 2) {
+                l = acc[i * 2];
+                rr = acc[i * 2 + 1];
+            } else {
+                int64_t extra = 0;
+                for (int c = 2; c < ch; c++) extra += acc[i * ch + c];
+                extra /= (ch - 2);
+                l = (int64_t)acc[i * ch] + extra;
+                rr = (int64_t)acc[i * ch + 1] + extra;
+            }
+            if (shift > 0) { l >>= shift; rr >>= shift; }
+            else if (shift < 0) { l <<= (-shift); rr <<= (-shift); }
+            if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
+            if (rr > 32767) rr = 32767; else if (rr < -32768) rr = -32768;
+            ob[i * 2] = (int16_t)l;
+            ob[i * 2 + 1] = (int16_t)rr;
+        }
+        if (fwrite(ob, sizeof(int16_t), (size_t)n * 2, f) != (size_t)n * 2) {
+            rc = -8;
+            snprintf(g_err, sizeof g_err, "写 WAV 失败");
+            break;
+        }
+    }
+    fclose(f);
+    if (op) (*env)->ReleaseStringUTFChars(env, outPath, op);
+    free(acc); free(ob);
+    if (g) (*env)->ReleaseFloatArrayElements(env, ga, g, JNI_ABORT);
+    return rc;
+}
+
 JNIEXPORT jlong JNICALL JNI_FN(nativeFrames)(JNIEnv *env, jclass cl, jlong h) {
     (void)env; (void)cl;
     CylReader *r = (CylReader *)(intptr_t)h;

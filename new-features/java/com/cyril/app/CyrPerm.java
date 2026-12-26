@@ -35,6 +35,7 @@ public final class CyrPerm {
     /** 在 MainActivity.onCreate 调用：先要音频读取权限，再引导“所有文件访问”。 */
     public static void requestStartup(Activity a) {
         if (a == null) return;
+        CyrActivityRef.set(a);
         try {
             lastManager = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager();
             lastAudio = audioGranted(a);
@@ -88,6 +89,7 @@ public final class CyrPerm {
     /** 从设置页返回且刚授权时立刻重扫；平时回到前台也节流重扫，保证新生成的 CYR/CYL 及时出现在“全部歌曲”。 */
     public static void onResume(Activity a) {
         if (a == null) return;
+        CyrActivityRef.set(a);
         try {
             boolean need = false;
             if (Build.VERSION.SDK_INT >= 30) {

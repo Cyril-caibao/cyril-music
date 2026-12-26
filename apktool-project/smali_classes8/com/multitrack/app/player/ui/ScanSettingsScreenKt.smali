@@ -5319,9 +5319,33 @@
 
     const-string v56, "\u56fe\u6807\u8bf4\u660e"
 
-    const-string v57, "\u5728\u64ad\u653e\u9875\u90a3\u6392\u56fe\u6807\u4e0b\u9762\u663e\u793a\u6587\u5b57\uff08\u6b4c\u8bcd / \u52a0\u6b4c\u5355 / \u6807\u7b7e / \u961f\u5217 / \u5faa\u73af / \u968f\u673a / \u66f4\u591a\uff09\u3002\u9ed8\u8ba4\u5f00\u542f"
+    const-string v57, "\u5728\u64ad\u653e\u9875\u90a3\u6392\u56fe\u6807\u4e0b\u9762\u663e\u793a\u6587\u5b57\uff08\u6b4c\u8bcd / \u52a0\u6b4c\u5355 / \u6807\u7b7e / \u961f\u5217 / \u64ad\u653e\u6a21\u5f0f / \u66f4\u591a\uff09\u3002\u9ed8\u8ba4\u5f00\u542f"
 
     invoke-static/range {v56 .. v61}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsToggleRow(Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+
+    new-instance v0, Lcom/cyril/app/CyrVisualizerSettingsClick;
+
+    invoke-direct {v0}, Lcom/cyril/app/CyrVisualizerSettingsClick;-><init>()V
+
+    move-object/from16 v60, v0
+
+    check-cast v60, Lkotlin/jvm/functions/Function0;
+
+    const/16 v62, 0x180
+
+    const/16 v63, 0x0
+
+    move-object/from16 v61, v1
+
+    const/16 v59, 0x1
+
+    const/16 v58, 0x0
+
+    const-string v56, "\u97f3\u9891\u53ef\u89c6\u5316"
+
+    const-string v57, "\u64ad\u653e\u9875\u4e0b\u65b9\u5b9e\u65f6\u9891\u8c31\uff1a\u5173\u95ed / \u7eff\u5230\u7ea2\u6e10\u53d8 / \u6d45\u84dd\u5230\u6df1\u84dd\u6e10\u53d8 / \u7535\u5e73\u900f\u660e\u5ea6\u53ef\u8c03"
+
+    invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 
     const-string v0, "\u4fe1\u606f"
 

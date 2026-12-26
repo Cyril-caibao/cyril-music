@@ -56,6 +56,7 @@ public final class CyrMultiChannel {
     private static String dialogBufId;
     private static boolean creating;
     private static boolean appending;
+    private static boolean denoising;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private CyrMultiChannel() {
@@ -470,6 +471,28 @@ public final class CyrMultiChannel {
         anlp.bottomMargin = dp(a, 8);
         root.addView(addNote, anlp);
 
+        // 4.0.60：多声道 CYL 专属的「全部声道降噪」入口（原立体声降噪路径不动）
+        final Button denoiseAll = smallButton(a, "多声道降噪（全部声道 · 80Hz / -50dB）", true, false);
+        denoiseAll.setTextSize(12.5f);
+        denoiseAll.setTypeface(Typeface.DEFAULT_BOLD);
+        denoiseAll.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                beginDenoiseMulti(a, clip, bufId, ch, denoiseAll);
+            }
+        });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 40));
+        dlp.bottomMargin = dp(a, 3);
+        root.addView(denoiseAll, dlp);
+        TextView denoiseNote = new TextView(a);
+        denoiseNote.setText("对第 1~" + ch + " 声道逐一声道执行高通 + 门限降噪（L/R 使用当前编辑值，3 声道起从源 WAV 流式读取）；生成新缓冲，可用「回退」撤销；原有逐声道增益 / 静音 / 独奏保留。");
+        denoiseNote.setTextSize(9.5f);
+        denoiseNote.setTextColor(Color.parseColor("#7F96AB"));
+        denoiseNote.setLineSpacing(dp(a, 2), 1f);
+        LinearLayout.LayoutParams dnlp = matchingWrap(a, 2);
+        dnlp.bottomMargin = dp(a, 8);
+        root.addView(denoiseNote, dnlp);
+
         final List<Button> monButtons = new ArrayList<>();
         final List<Button> muteButtons = new ArrayList<>();
         final List<Button> soloButtons = new ArrayList<>();
@@ -830,6 +853,75 @@ public final class CyrMultiChannel {
         if (n.isEmpty()) return "附加";
         if (n.length() > 8) n = n.substring(0, 8);
         return n;
+    }
+
+    // ------------------------------------------------------------ 多声道降噪（4.0.60）
+
+    private static void beginDenoiseMulti(final Activity a, final Object clip, final String bufId,
+                                          final int ch, final Button btn) {
+        if (denoising) return;
+        if (ch < 3) return;
+        denoising = true;
+        if (btn != null) { btn.setEnabled(false); btn.setAlpha(0.6f); btn.setText("正在降噪 " + ch + " 个声道…"); }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                CyrFfmpeg.MultiChannelResult res = null;
+                Throwable err = null;
+                try {
+                    PcmBuffer src = CyrFfmpeg.clipPcmOf(clip);
+                    if (src == null) throw new Exception("找不到当前片段的音频数据");
+                    File dir = new File(a.getFilesDir(), "cyr_mch");
+                    res = CyrFfmpeg.denoiseMultiChannelBuffer(dir, src);
+                } catch (Throwable t) {
+                    err = t;
+                }
+                final CyrFfmpeg.MultiChannelResult fres = res;
+                final Throwable ferr = err;
+                MAIN.post(new Runnable() {
+                    @Override public void run() {
+                        denoising = false;
+                        if (btn != null) {
+                            btn.setEnabled(true);
+                            btn.setAlpha(1f);
+                            btn.setText("多声道降噪（全部声道 · 80Hz / -50dB）");
+                        }
+                        if (ferr != null) {
+                            String em = ferr.getMessage() == null ? ferr.getClass().getSimpleName() : ferr.getMessage();
+                            toast("多声道降噪失败：" + em);
+                            return;
+                        }
+                        if (fres == null || fres.pcm == null) {
+                            toast("多声道降噪失败：没有生成新的音频数据");
+                            return;
+                        }
+                        try {
+                            if (!(clip instanceof Clip)) throw new Exception("片段不存在");
+                            Clip c = (Clip) clip;
+                            CyrUndo.beforeChange();
+                            String oldId = c.getBufferId();
+                            String newId = "mchd" + fres.channels + "_" + System.nanoTime();
+                            PcmBuffer old = CyrFfmpeg.clipPcmOf(clip);
+                            if (old != null) {
+                                try { fres.pcm.setPeaks(old.getPeaks()); } catch (Throwable ignored) { }
+                            }
+                            AudioBufferStore.INSTANCE.put(newId, fres.pcm);
+                            AudioBufferStore.INSTANCE.retain(newId);
+                            c.setBufferId(newId);
+                            if (oldId != null && !oldId.isEmpty() && !oldId.equals(newId)) {
+                                try { CyrFfmpeg.copyChannelEdits(oldId, newId); } catch (Throwable ignored) { }
+                                try { AudioBufferStore.INSTANCE.release(oldId); } catch (Throwable ignored) { }
+                            }
+                            try { Project.INSTANCE.notifyChanged(); } catch (Throwable ignored) { }
+                            reopenClip(a, clip, false);
+                            toast("已完成 " + fres.channels + " 声道降噪（80Hz 高通 / -50dB 门限），可回退撤销");
+                        } catch (Throwable t) {
+                            String em = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                            toast("应用多声道降噪失败：" + em);
+                        }
+                    }
+                });
+            }
+        }, "cyr-denoise-mch").start();
     }
 
     // ------------------------------------------------------------ 创建 / 转换多声道

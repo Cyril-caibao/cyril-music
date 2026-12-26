@@ -32,6 +32,7 @@ public final class CylCodec {
     public static native void nativeClose(long handle);
     public static native int nativeDecodeToWav(long handle, String outPath, float[] gains, int stemIndex);
     public static native int nativeDecodeRangeToWav(long handle, String outPath, float[] gains, int stemIndex, long offsetSamples, long lengthSamples);
+    public static native int nativeDecodeSeekToWav(long handle, String outPath, float[] gains, long offsetSamples, long lengthSamples);
     public static native long[] nativeEncodeProgress();
     public static native void nativeEncodeCancel();
     public static native int nativeVerify(String path);

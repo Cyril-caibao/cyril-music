@@ -38,6 +38,23 @@ public final class CyrEditorEntry {
                     CyrEditor.open(a);
                 }
             });
+            // 4.0.61：CUE 分轨播放/导入 + CUESHEET / APPLICATION 写入入口
+            Button cue = new Button(a);
+            cue.setText("CYL 工具：CUE 分轨播放 / 导入 · CUESHEET / APPLICATION 写入");
+            cue.setTextSize(12);
+            cue.setTextColor(Color.parseColor("#9BD8FF"));
+            cue.setBackgroundColor(Color.TRANSPARENT);
+            cue.setAllCaps(false);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.topMargin = dp(a, 2);
+            parent.addView(cue, 1, clp);
+            cue.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    CyrCueTool.open(a);
+                }
+            });
         } catch (Throwable ignored) {
         }
     }

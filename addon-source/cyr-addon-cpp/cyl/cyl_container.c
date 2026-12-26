@@ -528,7 +528,7 @@ static int parse_stems(CylReader *r) {
         uint16_t type = get_u16(r->meta + at);
         uint32_t len = get_u32(r->meta + at + 2);
         at += 6;
-        if (at + len > r->meta_len) return -1;
+        if (len > r->meta_len - at) return -1;
         if (type == CYL_META_STEMS) {
             const uint8_t *d = r->meta + at;
             int fmt = 0;
@@ -546,8 +546,9 @@ static int parse_stems(CylReader *r) {
                     r->stem_start[i] = get_u64(d + q); q += 8;
                     r->stem_len[i] = get_u64(d + q); q += 8;
                 }
+                if (q + 2 > len) break;
                 uint16_t nl = get_u16(d + q); q += 2;
-                if (q + nl > len) break;
+                if (nl > len - q) break;
                 r->stem_names[i] = (char *)malloc(nl + 1);
                 if (r->stem_names[i]) { memcpy(r->stem_names[i], d + q, nl); r->stem_names[i][nl] = 0; }
                 q += nl;
@@ -582,12 +583,6 @@ CylReader *cyl_open(const char *path, char *err, size_t errlen) {
     r->seek_off = get_u64(r->hdr + SEEK_OFF);
     r->n_frames = get_u32(r->hdr + 52);
 
-    r->meta_len = r->meta_bytes;
-    r->meta = (uint8_t *)malloc(r->meta_len ? r->meta_len : 1);
-    if (!r->meta) goto fail;
-    if (fread(r->meta, 1, r->meta_len, f) != r->meta_len) { snprintf(err, errlen, "元数据截断"); goto fail; }
-    if (parse_stems(r)) { snprintf(err, errlen, "轨表损坏"); goto fail; }
-
     if (r->info.block_size < 16 || r->info.block_size > 65535 ||
         r->info.n_stems == 0 || r->info.n_stems > CYL_MAX_STEMS ||
         r->info.channels < 1 || r->info.channels > CYL_MAX_CH ||
@@ -597,6 +592,39 @@ CylReader *cyl_open(const char *path, char *err, size_t errlen) {
         snprintf(err, errlen, "头部参数非法");
         goto fail;
     }
+    if (r->info.total_samples == 0) { snprintf(err, errlen, "采样数为 0"); goto fail; }
+
+    /* 4.0.58：解析前校验各段偏移/长度，防损坏 CYL 触发超大 calloc 或越界读 */
+    {
+        if (fseek(f, 0, SEEK_END) != 0) { snprintf(err, errlen, "无法读取文件大小"); goto fail; }
+        long fsz_l = ftell(f);
+        if (fsz_l < HDR_BYTES) { snprintf(err, errlen, "文件过短"); goto fail; }
+        uint64_t fsz = (uint64_t)fsz_l;
+        if (r->meta_bytes > (64u << 20) || (uint64_t)r->meta_bytes > fsz - HDR_BYTES) {
+            snprintf(err, errlen, "元数据区长度非法");
+            goto fail;
+        }
+        if (r->frame_off < HDR_BYTES + (uint64_t)r->meta_bytes || r->frame_off > fsz) {
+            snprintf(err, errlen, "帧区偏移非法");
+            goto fail;
+        }
+        if (r->seek_off < r->frame_off || r->seek_off > fsz) {
+            snprintf(err, errlen, "索引区偏移非法");
+            goto fail;
+        }
+        if (r->n_frames > 100000000u ||
+            (uint64_t)r->n_frames > (fsz - r->seek_off) / 16u) {
+            snprintf(err, errlen, "索引区越界");
+            goto fail;
+        }
+        if (fseek(f, HDR_BYTES, SEEK_SET) != 0) { snprintf(err, errlen, "定位元数据失败"); goto fail; }
+    }
+
+    r->meta_len = r->meta_bytes;
+    r->meta = (uint8_t *)malloc(r->meta_len ? r->meta_len : 1);
+    if (!r->meta) { snprintf(err, errlen, "内存不足"); goto fail; }
+    if (r->meta_len && fread(r->meta, 1, r->meta_len, f) != r->meta_len) { snprintf(err, errlen, "元数据截断"); goto fail; }
+    if (parse_stems(r)) { snprintf(err, errlen, "轨表损坏"); goto fail; }
     {
         size_t stride = (size_t)r->info.block_size * r->info.channels;
         r->dec_buf = (int32_t *)malloc(sizeof(int32_t) * stride * r->info.n_stems);
@@ -625,9 +653,11 @@ fail:
 int cyl_info(CylReader *r, CylInfo *out) { if (!r) return -1; *out = r->info; return 0; }
 
 uint32_t cyl_meta_count(CylReader *r) {
+    if (!r || !r->meta) return 0;
     uint32_t at = 0, cnt = 0;
-    while (at + 6 <= r->meta_len) {
+    while (r->meta_len >= 6 && at <= r->meta_len - 6) {
         uint32_t len = get_u32(r->meta + at + 2);
+        if (len > r->meta_len - at - 6) break;
         at += 6 + len;
         cnt++;
     }
@@ -635,9 +665,11 @@ uint32_t cyl_meta_count(CylReader *r) {
 }
 
 int cyl_meta(CylReader *r, uint32_t idx, uint16_t *type, const uint8_t **data, uint32_t *len) {
+    if (!r || !r->meta) return -1;
     uint32_t at = 0, i = 0;
-    while (at + 6 <= r->meta_len) {
+    while (r->meta_len >= 6 && at <= r->meta_len - 6) {
         uint32_t l = get_u32(r->meta + at + 2);
+        if (l > r->meta_len - at - 6) return -1;
         if (i == idx) {
             if (type) *type = get_u16(r->meta + at);
             if (data) *data = r->meta + at + 6;
@@ -789,6 +821,124 @@ int cyl_read_mix(CylReader *r, uint64_t start, uint64_t n, const int32_t *gains_
             int32_t *dst = pcm + (gl - start) * ch;
             if (nst == 1 && gq[0] == 32768) {
                 /* 单轨原样直通：整段拷贝，省掉逐采样加零+钳位 */
+                memset(dst, 0, sizeof(int32_t) * (uint64_t)(gh - gl) * ch);
+                uint64_t st0 = r->stem_start[0];
+                uint64_t ln0 = r->stem_len[0] ? r->stem_len[0] : r->info.total_samples;
+                uint64_t sl = gl > st0 ? gl : st0;
+                uint64_t sh = gh < st0 + ln0 ? gh : st0 + ln0;
+                if (sh > sl)
+                    memcpy(dst + (sl - gl) * ch, r->dec_ptrs[0] + (sl - fstart) * ch,
+                           sizeof(int32_t) * (size_t)(sh - sl) * ch);
+                if (fstart + (uint64_t)nn > done) done = fstart + (uint64_t)nn;
+                continue;
+            }
+            memset(dst, 0, sizeof(int32_t) * (gh - gl) * ch);
+            for (int s = 0; s < nst; s++) {
+                uint64_t st0 = r->stem_start[s];
+                uint64_t ln0 = r->stem_len[s] ? r->stem_len[s] : r->info.total_samples;
+                uint64_t sl = gl > st0 ? gl : st0;
+                uint64_t sh = gh < st0 + ln0 ? gh : st0 + ln0;
+                if (sh <= sl) continue;
+                const int32_t *src = r->dec_ptrs[s] + (sl - fstart) * ch;
+                int32_t *dp = dst + (sl - gl) * ch;
+                size_t cnt = (size_t)(sh - sl) * ch;
+                if (gq[s] == 32768) {
+                    for (size_t k = 0; k < cnt; k++) {
+                        int64_t v = (int64_t)dp[k] + (int64_t)src[k];
+                        if (v > 2147483647LL) v = 2147483647LL;
+                        else if (v < -2147483648LL) v = -2147483648LL;
+                        dp[k] = (int32_t)v;
+                    }
+                } else {
+                    int32_t g = gq[s];
+                    for (size_t k = 0; k < cnt; k++) {
+                        int64_t add = ((int64_t)src[k] * (int64_t)g) >> 15;
+                        int64_t v = (int64_t)dp[k] + add;
+                        if (v > 2147483647LL) v = 2147483647LL;
+                        else if (v < -2147483648LL) v = -2147483648LL;
+                        dp[k] = (int32_t)v;
+                    }
+                }
+            }
+        }
+        if (fstart + (uint64_t)nn > done) done = fstart + (uint64_t)nn;
+    }
+    buf_free(&fb);
+    if (got) *got = done > start ? (done - start < n ? done - start : n) : 0;
+    return 0;
+}
+
+/* 4.0.61：从 CYL 元数据 TLV 中找 type=12 SEEKTABLE，挑选 sample <= target 的最后一个定位点。 */
+static int find_seek_entry(CylReader *r, uint64_t target, uint64_t *sp_sample, uint64_t *sp_off) {
+    if (!r || !r->meta || r->meta_len < 6) return 0;
+    uint32_t at = 0;
+    int found = 0;
+    uint64_t best_s = 0, best_o = 0;
+    while (at + 6 <= r->meta_len) {
+        uint16_t type = get_u16(r->meta + at);
+        uint32_t len = get_u32(r->meta + at + 2);
+        at += 6;
+        if (len > r->meta_len - at) break;
+        if (type == CYL_META_SEEKTABLE) {
+            const uint8_t *d = r->meta + at;
+            uint32_t cnt = len / 18;
+            for (uint32_t i = 0; i < cnt; i++) {
+                uint64_t sm = get_u64(d + (size_t)i * 18);
+                uint64_t of = get_u64(d + (size_t)i * 18 + 8);
+                if (sm <= target && (!found || sm >= best_s)) {
+                    if (of <= (r->seek_off >= r->frame_off ? r->seek_off - r->frame_off : 0)) {
+                        best_s = sm;
+                        best_o = of;
+                        found = 1;
+                    }
+                }
+            }
+        }
+        at += len;
+    }
+    if (!found) return 0;
+    if (sp_sample) *sp_sample = best_s;
+    if (sp_off) *sp_off = best_o;
+    return 1;
+}
+
+int cyl_read_mix_seek(CylReader *r, uint64_t start, uint64_t n, const int32_t *gains_q15,
+                      int32_t *pcm, uint64_t *got, char *err, size_t errlen) {
+    if (!r) return -1;
+    if (n == 0) n = r->info.total_samples;
+    if (start + n > r->info.total_samples) n = r->info.total_samples - start;
+    uint64_t sp_s = 0, sp_o = 0;
+    if (!find_seek_entry(r, start, &sp_s, &sp_o)) {
+        return cyl_read_mix(r, start, n, gains_q15, pcm, got, err, errlen);
+    }
+    uint32_t f0 = find_frame(r, sp_s);
+    if (f0 >= r->n_frames || r->frame_sample[f0] != sp_s || r->frame_rel[f0] != sp_o) {
+        return cyl_read_mix(r, start, n, gains_q15, pcm, got, err, errlen);
+    }
+    uint32_t ch = r->info.channels;
+    int nst = r->info.n_stems;
+    uint64_t end = start + n;
+    uint64_t done = 0;
+    int32_t gq[CYL_MAX_STEMS];
+    for (int s = 0; s < nst; s++) gq[s] = gains_q15 ? gains_q15[s] : 32768;
+
+    if (fseek(r->f, (long)(r->frame_off + sp_o), SEEK_SET) != 0) {
+        return cyl_read_mix(r, start, n, gains_q15, pcm, got, err, errlen);
+    }
+    Buf fb; buf_init(&fb);
+    for (uint32_t i = f0; i < r->n_frames; i++) {
+        if (r->frame_sample[i] >= end) break;
+        int nn = 0; uint64_t fstart = 0;
+        if (read_next_frame(r, &fb, i, &nn, &fstart)) {
+            snprintf(err, errlen, "SEEKTABLE 定位后第 %u 帧解码失败", i);
+            buf_free(&fb);
+            return -1;
+        }
+        uint64_t gl = fstart > start ? fstart : start;
+        uint64_t gh = fstart + (uint64_t)nn < end ? fstart + (uint64_t)nn : end;
+        if (gh > gl) {
+            int32_t *dst = pcm + (gl - start) * ch;
+            if (nst == 1 && gq[0] == 32768) {
                 memset(dst, 0, sizeof(int32_t) * (uint64_t)(gh - gl) * ch);
                 uint64_t st0 = r->stem_start[0];
                 uint64_t ln0 = r->stem_len[0] ? r->stem_len[0] : r->info.total_samples;

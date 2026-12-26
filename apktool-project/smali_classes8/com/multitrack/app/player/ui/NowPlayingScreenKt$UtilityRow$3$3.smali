@@ -1148,20 +1148,6 @@
 
     invoke-static/range {v1 .. v12}, Landroidx/compose/material3/AndroidMenu_androidKt;->DropdownMenuItem(Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/material3/MenuItemColors;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/runtime/Composer;II)V
 
-    sget-object v1, Lcom/multitrack/app/player/ui/ComposableSingletons$NowPlayingScreenKt;->INSTANCE:Lcom/multitrack/app/player/ui/ComposableSingletons$NowPlayingScreenKt;
-
-    invoke-virtual {v1}, Lcom/multitrack/app/player/ui/ComposableSingletons$NowPlayingScreenKt;->getLambda-11$app_debug()Lkotlin/jvm/functions/Function2;
-
-    move-result-object v1
-
-    sget-object v2, Lcom/multitrack/app/player/ui/NowPlayingScreenKt$UtilityRow$3$3$19;->INSTANCE:Lcom/multitrack/app/player/ui/NowPlayingScreenKt$UtilityRow$3$3$19;
-
-    check-cast v2, Lkotlin/jvm/functions/Function0;
-
-    const/16 v11, 0x36
-
-    invoke-static/range {v1 .. v12}, Landroidx/compose/material3/AndroidMenu_androidKt;->DropdownMenuItem(Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZLandroidx/compose/material3/MenuItemColors;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/runtime/Composer;II)V
-
     invoke-static {}, Landroidx/compose/runtime/ComposerKt;->isTraceInProgress()Z
 
     move-result v1

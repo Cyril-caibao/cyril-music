@@ -4087,6 +4087,7 @@
 
     invoke-static {v14, v0, v1, v2}, Lcom/multitrack/app/player/ui/NowPlayingScreenKt;->ProgressRow(Lcom/multitrack/app/player/AppContainer;Lcom/multitrack/app/player/playback/PlaybackUi;Landroidx/compose/runtime/Composer;I)V
 
+
     sget-object v0, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
 
     check-cast v0, Landroidx/compose/ui/Modifier;
@@ -9209,7 +9210,7 @@
 
     check-cast v0, Landroidx/compose/ui/Modifier;
 
-    const/4 v1, 0x6
+    const/4 v1, 0x0
 
     const/4 v2, 0x0
 
@@ -9237,7 +9238,7 @@
 
     const/4 v6, 0x0
 
-    const/high16 v3, 0x40400000    # 3.0f
+    const/high16 v3, 0x40000000    # 2.0f
 
     const/4 v4, 0x0
 
@@ -9532,28 +9533,51 @@
 
     nop
 
-    const/4 v1, 0x1
-
     sget-object v2, Landroidx/compose/material/icons/Icons$Rounded;->INSTANCE:Landroidx/compose/material/icons/Icons$Rounded;
 
-    if-ne v13, v1, :cond_24
+    if-eqz v14, :cyr_icon_shuffle
 
+    const/4 v1, 0x1
+
+    if-ne v13, v1, :cyr_icon_one
+
+    const/4 v1, 0x2
+
+    if-ne v13, v1, :cyr_icon_all
+
+    invoke-static {v2}, Landroidx/compose/material/icons/rounded/ArrowForwardKt;->getArrowForward(Landroidx/compose/material/icons/Icons$Rounded;)Landroidx/compose/ui/graphics/vector/ImageVector;
+
+    move-result-object v2
+
+    goto :cyr_icon_done
+
+    :cyr_icon_shuffle
+    invoke-static {v2}, Landroidx/compose/material/icons/rounded/ShuffleKt;->getShuffle(Landroidx/compose/material/icons/Icons$Rounded;)Landroidx/compose/ui/graphics/vector/ImageVector;
+
+    move-result-object v2
+
+    goto :cyr_icon_done
+
+    :cyr_icon_one
     invoke-static {v2}, Landroidx/compose/material/icons/rounded/RepeatOneKt;->getRepeatOne(Landroidx/compose/material/icons/Icons$Rounded;)Landroidx/compose/ui/graphics/vector/ImageVector;
 
     move-result-object v2
 
-    goto :goto_15
+    goto :cyr_icon_done
 
-    :cond_24
+    :cyr_icon_all
     invoke-static {v2}, Landroidx/compose/material/icons/rounded/RepeatKt;->getRepeat(Landroidx/compose/material/icons/Icons$Rounded;)Landroidx/compose/ui/graphics/vector/ImageVector;
 
     move-result-object v2
 
-    :goto_15
+    :cyr_icon_done
     sget-object v37, Lcom/multitrack/app/player/ui/PColors;->INSTANCE:Lcom/multitrack/app/player/ui/PColors;
 
-    if-eqz v13, :cond_25
+    if-nez v13, :cyr_color_accent
 
+    if-eqz v14, :cond_25
+
+    :cyr_color_accent
     invoke-virtual/range {v37 .. v37}, Lcom/multitrack/app/player/ui/PColors;->getAccent-0d7_KjU()J
 
     move-result-wide v50
@@ -9684,7 +9708,9 @@
 
     invoke-interface {v3}, Landroidx/compose/runtime/Composer;->endReplaceableGroup()V
 
-    const-string v50, "\u5faa\u73af"
+    invoke-static {v13, v14}, Lcom/cyril/app/CyrPlayMode;->label(IZ)Ljava/lang/String;
+
+    move-result-object v50
 
     const/4 v5, 0x6
 
@@ -9697,150 +9723,6 @@
     move-object/from16 v56, v3
 
     move/from16 v57, v5
-
-    invoke-static/range {v50 .. v58}, Lcom/multitrack/app/player/ui/NowPlayingScreenKt;->ToolAction-T042LqI(Ljava/lang/String;Landroidx/compose/ui/graphics/vector/ImageVector;JLandroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
-
-    sget-object v2, Landroidx/compose/material/icons/Icons$Rounded;->INSTANCE:Landroidx/compose/material/icons/Icons$Rounded;
-
-    invoke-static {v2}, Landroidx/compose/material/icons/rounded/ShuffleKt;->getShuffle(Landroidx/compose/material/icons/Icons$Rounded;)Landroidx/compose/ui/graphics/vector/ImageVector;
-
-    move-result-object v2
-
-    sget-object v5, Lcom/multitrack/app/player/ui/PColors;->INSTANCE:Lcom/multitrack/app/player/ui/PColors;
-
-    if-eqz v14, :cond_29
-
-    invoke-virtual {v5}, Lcom/multitrack/app/player/ui/PColors;->getAccent-0d7_KjU()J
-
-    move-result-wide v5
-
-    goto :goto_1a
-
-    :cond_29
-    invoke-virtual {v5}, Lcom/multitrack/app/player/ui/PColors;->getTextDim-0d7_KjU()J
-
-    move-result-wide v5
-
-    :goto_1a
-    sget-object v7, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
-
-    move-object/from16 v51, v7
-
-    check-cast v51, Landroidx/compose/ui/Modifier;
-
-    const/16 v54, 0x2
-
-    const/16 v55, 0x0
-
-    const/high16 v52, 0x3f800000    # 1.0f
-
-    const/16 v53, 0x0
-
-    move-object/from16 v50, v0
-
-    invoke-static/range {v50 .. v55}, Landroidx/compose/foundation/layout/RowScope;->weight$default(Landroidx/compose/foundation/layout/RowScope;Landroidx/compose/ui/Modifier;FZILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-
-    move-result-object v54
-
-    const v7, 0x410a0476
-
-    invoke-interface {v3, v7}, Landroidx/compose/runtime/Composer;->startReplaceableGroup(I)V
-
-    invoke-static {v3, v1}, Landroidx/compose/runtime/ComposerKt;->sourceInformation(Landroidx/compose/runtime/Composer;Ljava/lang/String;)V
-
-    and-int v1, v33, v18
-
-    const/high16 v7, 0x4000000
-
-    if-ne v1, v7, :cond_2a
-
-    const/16 v75, 0x1
-
-    goto :goto_1b
-
-    :cond_2a
-    const/16 v75, 0x0
-
-    :goto_1b
-    move-object v1, v3
-
-    move/from16 v7, v75
-
-    const/16 v18, 0x0
-
-    move/from16 v65, v8
-
-    invoke-interface {v1}, Landroidx/compose/runtime/Composer;->rememberedValue()Ljava/lang/Object;
-
-    move-result-object v8
-
-    const/16 v50, 0x0
-
-    if-nez v7, :cond_2c
-
-    sget-object v51, Landroidx/compose/runtime/Composer;->Companion:Landroidx/compose/runtime/Composer$Companion;
-
-    move/from16 v52, v7
-
-    invoke-virtual/range {v51 .. v51}, Landroidx/compose/runtime/Composer$Companion;->getEmpty()Ljava/lang/Object;
-
-    move-result-object v7
-
-    if-ne v8, v7, :cond_2b
-
-    goto :goto_1c
-
-    :cond_2b
-    move-object/from16 v12, p8
-
-    move-object v7, v8
-
-    goto :goto_1d
-
-    :cond_2c
-    move/from16 v52, v7
-
-    :goto_1c
-    const/4 v7, 0x0
-
-    move/from16 v51, v7
-
-    new-instance v7, Lcom/multitrack/app/player/ui/NowPlayingScreenKt$ToolActionRow$1$2$2$1;
-
-    move-object/from16 v12, p8
-
-    invoke-direct {v7, v12}, Lcom/multitrack/app/player/ui/NowPlayingScreenKt$ToolActionRow$1$2$2$1;-><init>(Lkotlin/jvm/functions/Function0;)V
-
-    check-cast v7, Lkotlin/jvm/functions/Function0;
-
-    nop
-
-    invoke-interface {v1, v7}, Landroidx/compose/runtime/Composer;->updateRememberedValue(Ljava/lang/Object;)V
-
-    nop
-
-    :goto_1d
-    nop
-
-    nop
-
-    move-object/from16 v55, v7
-
-    check-cast v55, Lkotlin/jvm/functions/Function0;
-
-    invoke-interface {v3}, Landroidx/compose/runtime/Composer;->endReplaceableGroup()V
-
-    const-string v50, "\u968f\u673a"
-
-    const/16 v57, 0x6
-
-    const/16 v58, 0x0
-
-    move-object/from16 v51, v2
-
-    move-wide/from16 v52, v5
-
-    move-object/from16 v56, v3
 
     invoke-static/range {v50 .. v58}, Lcom/multitrack/app/player/ui/NowPlayingScreenKt;->ToolAction-T042LqI(Ljava/lang/String;Landroidx/compose/ui/graphics/vector/ImageVector;JLandroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 

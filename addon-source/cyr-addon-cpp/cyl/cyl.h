@@ -12,7 +12,7 @@ extern "C" {
 
 #define CYL_MAGIC "CYL1"
 #define CYL_VERSION 1
-#define CYL_HEADER_BYTES 48
+#define CYL_HEADER_BYTES 64
 
 /* 流级标志 */
 #define CYL_F_MULTISTEM 0x0001u
@@ -137,6 +137,10 @@ int  cyl_read_stem(CylReader *r, uint16_t stem, uint64_t start, uint64_t n,
 /* 一次遍历帧、把所有轨按 Q15 增益混成一条 PCM（gains=NULL 表示全 1.0）。与逐轨读取后混合的结果逐位一致。 */
 int  cyl_read_mix(CylReader *r, uint64_t start, uint64_t n, const int32_t *gains_q15,
                   int32_t *pcm, uint64_t *got, char *err, size_t errlen);
+/* 4.0.61：按 CYL 的 FLAC 语义 SEEKTABLE 定位点直接 fseek 后顺序解码并混音；
+   没有 SEEKTABLE 或定位点与帧表不一致时自动回退 cyl_read_mix。 */
+int  cyl_read_mix_seek(CylReader *r, uint64_t start, uint64_t n, const int32_t *gains_q15,
+                       int32_t *pcm, uint64_t *got, char *err, size_t errlen);
 int  cyl_stem_name(CylReader *r, uint16_t stem, char *name, size_t namelen);
 /* 读回每条轨在时间线上的起止采样：start 为偏移，length 为有效长度（0 = 整曲）。 */
 int  cyl_stem_range(CylReader *r, uint16_t stem, uint64_t *start, uint64_t *length);

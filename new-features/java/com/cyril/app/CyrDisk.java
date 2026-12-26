@@ -54,6 +54,7 @@ public final class CyrDisk {
             }
         }
         int added = 0;
+        int cueAdded = 0;
         int failed = 0;
         String firstErr = null;
         int found = 0;
@@ -69,6 +70,9 @@ public final class CyrDisk {
                         songs.add(se);
                         have.add(p);
                         added++;
+                        if (p.toLowerCase(Locale.US).endsWith(".cyl")) {
+                            cueAdded += addCueTracks(songs, se, f);
+                        }
                     }
                 } catch (Throwable t) {
                     failed++;
@@ -79,13 +83,14 @@ public final class CyrDisk {
         } catch (Throwable t) {
             Log.w(TAG, "find failed", t);
         }
-        if (added > 0 || LAST_COUNT != songs.size()) {
+        if (added > 0 || cueAdded > 0 || LAST_COUNT != songs.size()) {
             LAST_COUNT = songs.size();
-            Log.i(TAG, "enrich added=" + added + " total=" + songs.size());
+            Log.i(TAG, "enrich added=" + added + " cueTracks=" + cueAdded + " total=" + songs.size());
         }
         if (added > 0 && !TOLD && CyrScanGate.showProgress()) {
             TOLD = true;
             final String msg = "CYL/CYR 已入库：新增 " + added + " 首"
+                    + (cueAdded > 0 ? "（含 CUE 分轨 " + cueAdded + " 首）" : "")
                     + (failed > 0 ? "，失败 " + failed + "（" + firstErr + "）" : "");
             try {
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
@@ -102,6 +107,86 @@ public final class CyrDisk {
             }
         }
         return CyrDedupe.filter(ctx, songs);
+    }
+
+    /** 4.0.61：CUE / 元数据工具用：列出扫描到的 .cyl 文件（只读列表，不改原文件）。 */
+    public static List<File> listCylFiles(Context ctx) {
+        List<File> out = new ArrayList<>();
+        if (ctx == null) return out;
+        try { CyrPerm.ensure(ctx); } catch (Throwable ignored) { }
+        try {
+            List<File> all = find(ctx);
+            for (File f : all) {
+                if (f != null && f.getName().toLowerCase(Locale.US).endsWith(".cyl")) out.add(f);
+            }
+        } catch (Throwable ignored) { }
+        return out;
+    }
+
+    /** 4.0.61：把 CYL 内嵌 CUESHEET 展开成曲库虚拟分轨（uri=cylcue://track?...），由 CyrPlay 按区间解码播放。 */
+    private static int addCueTracks(List<SongEntity> songs, SongEntity base, File f) {
+        if (songs == null || base == null || f == null) return 0;
+        try {
+            byte[] cb = CyrCylMeta.cuesheet(f.getAbsolutePath());
+            CyrCueSheet cue = CyrCueSheet.parse(cb);
+            if (cue == null || cue.tracks == null || cue.tracks.size() < 2) return 0;
+            int rate = 0;
+            long total = 0;
+            try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
+                byte[] h = new byte[64];
+                if (r.read(h) < 64 || h[0] != 'C' || h[1] != 'Y' || h[2] != 'L' || h[3] != '1') return 0;
+                rate = CyrFmt.le32(h, 12);
+                total = CyrFmt.le64(h, 16);
+            }
+            if (rate <= 0 || total <= 0) return 0;
+            int n = cue.tracks.size();
+            // 按 offset 升序复制，过滤空轨，保证每首分轨区间有效
+            List<CyrCueSheet.Track> ordered = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                CyrCueSheet.Track t = cue.tracks.get(i);
+                if (t != null) ordered.add(t);
+            }
+            java.util.Collections.sort(ordered, new java.util.Comparator<CyrCueSheet.Track>() {
+                @Override public int compare(CyrCueSheet.Track a, CyrCueSheet.Track b) {
+                    return Long.compare(a.offsetSamples, b.offsetSamples);
+                }
+            });
+            long mtime = base.getMtime();
+            long size = base.getSizeBytes();
+            String path = base.getPath();
+            String p64 = android.util.Base64.encodeToString(path.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+            int made = 0;
+            for (int i = 0; i < ordered.size(); i++) {
+                CyrCueSheet.Track t = ordered.get(i);
+                long cs = Math.max(0L, Math.min(t.offsetSamples, total));
+                long ce = i + 1 < ordered.size()
+                        ? Math.max(0L, Math.min(ordered.get(i + 1).offsetSamples, total)) : total;
+                if (ce <= cs) continue;
+                long durMs = (ce - cs) * 1000L / rate;
+                String trTitle = base.getTitle() + " · 曲目 " + (t.number > 0 ? t.number : (i + 1));
+                String uri = new Uri.Builder().scheme("cylcue").authority("track")
+                        .appendQueryParameter("p", p64)
+                        .appendQueryParameter("m", String.valueOf(mtime))
+                        .appendQueryParameter("s", String.valueOf(size))
+                        .appendQueryParameter("cs", String.valueOf(cs))
+                        .appendQueryParameter("ce", String.valueOf(ce))
+                        .appendQueryParameter("t", trTitle)
+                        .build().toString();
+                long id = 0x3400000000L + (Math.abs((path + "#cue" + cs + "-" + ce).hashCode()) % 0x0FFFFFFFL);
+                if (id == 0) id = 1;
+                SongEntity vs = new SongEntity(id, uri, path, base.getFolderId(), trTitle,
+                        base.getArtist(), base.getAlbum(), base.getAlbumArtist(), base.getComposer(),
+                        base.getGenre(), base.getYear(), t.number > 0 ? t.number : (i + 1), base.getDisc(),
+                        durMs, size, mtime, base.getArtworkPath(), false, 0, 0, 0L, base.getDateAdded());
+                songs.add(vs);
+                made++;
+            }
+            return made;
+        } catch (Throwable t) {
+            Log.w(TAG, "cue tracks failed: " + f, t);
+            return 0;
+        }
     }
 
     // ------------------------------------------------------------ 找文件

@@ -478,6 +478,75 @@ public final class CyrFfmpeg {
         }
     }
 
+    /**
+     * 4.0.61：CUE 分轨导入工程用。读取 16bit WAV（1~8 声道）生成 2 声道 PcmBuffer：
+     * 单声道复制到 L/R，多声道把第 3 声道以后平均叠加到 L/R（简单折成立体声）。
+     */
+    public static PcmBuffer loadStereoWav(File wav) {
+        try {
+            if (wav == null || !wav.exists()) return null;
+            WavData w = parseWav(wav);
+            if (w == null || w.bits != 16 || w.channels < 1 || w.frames <= 0) return null;
+            int frames = w.frames;
+            int ch = w.channels;
+            int frameBytes = ch * 2;
+            float[] left = new float[frames];
+            float[] right = new float[frames];
+            byte[] buf = new byte[Math.min(65536, Math.max(frameBytes, 4096 * frameBytes))];
+            try (RandomAccessFile raf = new RandomAccessFile(wav, "r")) {
+                raf.seek(w.dataOffset);
+                int done = 0;
+                while (done < frames) {
+                    int n = Math.min(frames - done, buf.length / frameBytes);
+                    if (n <= 0) break;
+                    int need = n * frameBytes;
+                    int got = 0;
+                    while (got < need) {
+                        int r = raf.read(buf, got, need - got);
+                        if (r <= 0) break;
+                        got += r;
+                    }
+                    int gotFrames = got / frameBytes;
+                    if (gotFrames <= 0) break;
+                    int bp = 0;
+                    for (int i = 0; i < gotFrames; i++) {
+                        float l, rr;
+                        short s0 = (short) ((buf[bp] & 0xff) | (buf[bp + 1] << 8));
+                        if (ch == 1) {
+                            l = rr = s0 / 32768f;
+                        } else {
+                            short s1 = (short) ((buf[bp + 2] & 0xff) | (buf[bp + 3] << 8));
+                            l = s0 / 32768f;
+                            rr = s1 / 32768f;
+                            if (ch > 2) {
+                                float extra = 0f;
+                                for (int c = 2; c < ch; c++) {
+                                    int q = bp + c * 2;
+                                    short sv = (short) ((buf[q] & 0xff) | (buf[q + 1] << 8));
+                                    extra += sv / 32768f;
+                                }
+                                extra /= (ch - 2);
+                                l += extra;
+                                rr += extra;
+                            }
+                        }
+                        if (l > 1f) l = 1f; else if (l < -1f) l = -1f;
+                        if (rr > 1f) rr = 1f; else if (rr < -1f) rr = -1f;
+                        left[done + i] = l;
+                        right[done + i] = rr;
+                        bp += frameBytes;
+                    }
+                    done += gotFrames;
+                    if (gotFrames < n) break;
+                }
+            }
+            return new PcmBuffer(w.sampleRate > 0 ? w.sampleRate : 44100, 2, left, right, frames, (Triple) null);
+        } catch (Throwable t) {
+            Log.w(TAG, "loadStereoWav failed", t);
+            return null;
+        }
+    }
+
     /** 创建 3~8 声道的后台结果：N 声道 WAV 源 + 复用原 L/R 的 PcmBuffer。 */
     public static final class MultiChannelResult {
         public PcmBuffer pcm;
@@ -704,6 +773,135 @@ public final class CyrFfmpeg {
      * 自动下混为单声道、按目标采样率线性重采样，并裁剪/补静音对齐到当前片段长度。
      * 原有声道数据（含 PcmBuffer 当前 L/R 编辑结果）完整保留，写为新的 (N+1) 声道 16bit WAV。
      */
+    /**
+     * 4.0.60：多声道片段新增的「全部声道降噪」生成器。
+     * 与原来的立体声降噪同一算法（80Hz 高通 + -50dB 硬门限，逐声道独立状态），
+     * 但流式逐块读写，不把 3~16 声道全部展开到内存；原立体声/FLAC 降噪路径完全不动。
+     */
+    public static MultiChannelResult denoiseMultiChannelBuffer(File dir, PcmBuffer src) throws Exception {
+        return denoiseMultiChannelBuffer(dir, src, 80f, -50f);
+    }
+
+    public static MultiChannelResult denoiseMultiChannelBuffer(File dir, PcmBuffer src,
+                                                              float highpassHz, float gateDb) throws Exception {
+        if (src == null) throw new Exception("没有音频缓冲");
+        int ch = channels(src);
+        if (ch < 3 || ch > MAX_CHANNELS) throw new Exception("仅支持 3~16 声道（当前 " + ch + "）");
+        float[] srcL = src.getLeft();
+        float[] srcR = src.getRight();
+        if (srcL == null || srcL.length == 0) throw new Exception("音频数据为空");
+        if (srcR == null) srcR = srcL;
+        int n = src.getFrames();
+        if (n <= 0 || n > srcL.length) n = srcL.length;
+        if (n > srcR.length) n = srcR.length;
+        if (n <= 0) throw new Exception("音频为空");
+        int rate = src.getSampleRate() > 0 ? src.getSampleRate() : 44100;
+
+        Source s = source(src);
+        File srcFile = s != null ? s.file : null;
+        int srcFileCh = s != null && s.channels > 0 ? s.channels : ch;
+        long srcOffset = s != null ? s.offset : 44L;
+        if (srcFile == null || !srcFile.exists() || ch > srcFileCh) {
+            throw new Exception("缺少多声道源 WAV，无法读取第 3 声道以后的数据");
+        }
+        if (dir != null && !dir.exists()) dir.mkdirs();
+        File wav = new File(dir, "cyr_denoise_" + ch + "ch_" + System.nanoTime() + ".wav");
+        long dataBytes = (long) n * ch * 2L;
+        int blocks = (n + BLOCK - 1) / BLOCK;
+        float[][] env = new float[ch][blocks];
+        float[] newL = new float[n];
+        float[] newR = new float[n];
+        double hp = Math.max(20.0, highpassHz);
+        double rc = 1.0 / (hp * 2.0 * Math.PI);
+        double dt = 1.0 / Math.max(1, rate);
+        double alpha = rc / (rc + dt);
+        double gate = Math.pow(10.0, gateDb / 20.0);
+        double[] prevIn = new double[ch];
+        double[] prevOut = new double[ch];
+        int bpfOut = ch * 2;
+        int bpfSrc = srcFileCh * 2;
+        byte[] outBuf = new byte[4096 * bpfOut];
+        byte[] srcBuf = new byte[4096 * bpfSrc];
+        final int sourceFrames = s != null && s.frames > 0 ? Math.min(n, s.frames) : n;
+        try (RandomAccessFile raf = new RandomAccessFile(srcFile, "r");
+             BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(wav), 1 << 16)) {
+            out.write(wavHeader(ch, dataBytes, rate));
+            raf.seek(srcOffset);
+            int base = 0;
+            while (base < n) {
+                int cnt = Math.min(4096, n - base);
+                int gotFrames = 0;
+                int wantFrames = Math.max(0, Math.min(cnt, sourceFrames - base));
+                if (wantFrames > 0) {
+                    int need = wantFrames * bpfSrc;
+                    int got = 0;
+                    while (got < need) {
+                        int r = raf.read(srcBuf, got, need - got);
+                        if (r <= 0) break;
+                        got += r;
+                    }
+                    gotFrames = got / bpfSrc;
+                }
+                if (gotFrames < cnt) java.util.Arrays.fill(srcBuf, gotFrames * bpfSrc, cnt * bpfSrc, (byte) 0);
+                int p = 0;
+                for (int k = 0; k < cnt; k++) {
+                    int fi = base + k;
+                    int blk = fi / BLOCK;
+                    for (int c = 0; c < ch; c++) {
+                        float x;
+                        if (c == 0) {
+                            x = srcL[fi];
+                        } else if (c == 1) {
+                            x = srcR[fi];
+                        } else if (c < srcFileCh && k < gotFrames) {
+                            int q = k * bpfSrc + c * 2;
+                            short v = (short) ((srcBuf[q] & 0xff) | ((srcBuf[q + 1] & 0xff) << 8));
+                            x = v / 32768f;
+                        } else {
+                            x = 0f;
+                        }
+                        // 与 DspKt.applyDenoise 同一公式：一阶高通 + 绝对门限，逐声道独立状态
+                        double xd = x;
+                        double y = alpha * (xd + prevOut[c] - prevIn[c]);
+                        prevIn[c] = xd;
+                        prevOut[c] = y;
+                        float ov = Math.abs(y) < gate ? 0f : (float) y;
+                        float a = ov < 0 ? -ov : ov;
+                        if (a > env[c][blk]) env[c][blk] = a;
+                        if (c == 0) newL[fi] = ov;
+                        else if (c == 1) newR[fi] = ov;
+                        p = putPcm16(outBuf, p, ov);
+                    }
+                }
+                out.write(outBuf, 0, p);
+                base += cnt;
+            }
+            out.flush();
+        }
+        Source ns = new Source();
+        ns.file = wav;
+        ns.offset = 44;
+        ns.channels = ch;
+        ns.sampleRate = rate;
+        ns.frames = n;
+        ns.validFrames = n;
+        ns.env = env;
+        ns.cacheBlock = -1;
+        ns.left = newL;
+        ns.right = newR;
+        PcmBuffer pcm = new PcmBuffer(rate, ch, newL, newR, n, (Triple) null);
+        synchronized (SOURCES) {
+            SOURCES.put(pcm, ns);
+        }
+        MultiChannelResult res = new MultiChannelResult();
+        res.pcm = pcm;
+        res.wav = wav;
+        res.frames = n;
+        res.sampleRate = rate;
+        res.channels = ch;
+        return res;
+    }
+
     public static MultiChannelResult appendAudioChannel(File dir, PcmBuffer src, PcmBuffer added) throws Exception {
         if (src == null) throw new Exception("当前片段没有音频数据");
         if (added == null) throw new Exception("找不到要添加的音频");
@@ -1494,20 +1692,45 @@ public final class CyrFfmpeg {
             float[] out = new float[Math.max(1, ch)];
             float[] l = pcm == null ? null : pcm.getLeft();
             float[] r = pcm == null ? null : pcm.getRight();
-            if (l != null && l.length > 0) {
-                int idx = clamp(frame, 0, l.length - 1);
-                out[0] = Math.abs(l[idx]);
-                if (out.length > 1) out[1] = r == null ? out[0] : Math.abs(r[idx]);
-            }
+            // 与单轨包络一致：取当前 BLOCK 窗口内峰值，避免逐采样抖动
+            int b = Math.max(0, frame / BLOCK);
+            out[0] = livePeak(l, b * BLOCK, (b + 1) * BLOCK);
+            if (out.length > 1) out[1] = r == null ? out[0] : livePeak(r, b * BLOCK, (b + 1) * BLOCK);
             return out;
         }
+        float[] out = new float[Math.max(1, s.channels)];
         if (s.env == null || s.env.length < s.channels || s.env[0] == null || s.env[0].length == 0) {
-            return levelsFromFile(s, frame);
+            // 无包络缓存时仍回退文件块读取；L/R 稍后用内存数组覆盖
+            float[] fv = levelsFromFile(s, frame);
+            for (int c = 0; c < out.length && c < fv.length; c++) out[c] = fv[c];
+        } else {
+            int b = clamp(frame / BLOCK, 0, s.env[0].length - 1);
+            for (int c = 0; c < s.channels; c++) out[c] = s.env[c][b];
         }
-        int b = clamp(frame / BLOCK, 0, s.env[0].length - 1);
-        float[] out = new float[s.channels];
-        for (int c = 0; c < s.channels; c++) out[c] = s.env[c][b];
+        // FLAC/CYL 多声道导入后，L/R 可能被淡入淡出、增益、分割、降噪等内存编辑修改；
+        // 第 1/2 声道改为从 PcmBuffer 的实时 float 数组取峰值，第 3 声道起继续使用源 WAV 包络。
+        float[] pl = pcm == null ? null : pcm.getLeft();
+        float[] pr = pcm == null ? null : pcm.getRight();
+        int b = Math.max(0, frame / BLOCK);
+        if (pl != null && pl.length > 0) {
+            out[0] = livePeak(pl, b * BLOCK, (b + 1) * BLOCK);
+            if (out.length > 1) out[1] = pr == null ? out[0] : livePeak(pr, b * BLOCK, (b + 1) * BLOCK);
+        }
         return out;
+    }
+
+    private static float livePeak(float[] a, int from, int to) {
+        if (a == null || a.length == 0) return 0f;
+        if (from < 0) from = 0;
+        if (from >= a.length) return 0f;
+        if (to > a.length) to = a.length;
+        float peak = 0f;
+        for (int i = from; i < to; i++) {
+            float v = a[i];
+            if (v < 0f) v = -v;
+            if (v > peak) peak = v;
+        }
+        return peak;
     }
 
     private static float[] levelsFromFile(Source s, int frame) {

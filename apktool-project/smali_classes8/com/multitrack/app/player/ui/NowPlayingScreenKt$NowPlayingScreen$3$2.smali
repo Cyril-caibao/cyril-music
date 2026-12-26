@@ -2039,6 +2039,7 @@
 
     invoke-static {v1, v2, v0, v3}, Lcom/multitrack/app/player/ui/NowPlayingScreenKt;->access$ProgressRow(Lcom/multitrack/app/player/AppContainer;Lcom/multitrack/app/player/playback/PlaybackUi;Landroidx/compose/runtime/Composer;I)V
 
+
     sget-object v2, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
 
     check-cast v2, Landroidx/compose/ui/Modifier;

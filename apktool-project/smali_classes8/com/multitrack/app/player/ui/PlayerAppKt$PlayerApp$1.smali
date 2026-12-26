@@ -4955,6 +4955,54 @@
 
     invoke-interface/range {v76 .. v76}, Landroidx/compose/runtime/Composer;->endReplaceableGroup()V
 
+    # 4.0.67：底部频谱移到 5 个 tab 的公共外层 Box（页面内容之后、NavigationBar 之前），各页面都能显示并位于半透明导航栏背后。
+    # v110~v115 为后续未使用的高寄存器，非 35c 指令一律用 /range；v2 是当前嵌套 BoxScope，v76 是当前 Composer。
+    new-instance v110, Lcom/cyril/app/CyrVisualizerFactory;
+
+    invoke-direct/range {v110 .. v110}, Lcom/cyril/app/CyrVisualizerFactory;-><init>()V
+
+    check-cast v110, Lkotlin/jvm/functions/Function1;
+
+    sget-object v111, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
+
+    check-cast v111, Landroidx/compose/ui/Modifier;
+
+    const/16 v112, 0x0
+
+    const/16 v113, 0x1
+
+    const/16 v114, 0x0
+
+    invoke-static/range {v111 .. v114}, Landroidx/compose/foundation/layout/SizeKt;->fillMaxWidth$default(Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+
+    move-result-object v111
+
+    sget-object v115, Landroidx/compose/ui/Alignment;->Companion:Landroidx/compose/ui/Alignment$Companion;
+
+    invoke-virtual/range {v115 .. v115}, Landroidx/compose/ui/Alignment$Companion;->getBottomCenter()Landroidx/compose/ui/Alignment;
+
+    move-result-object v114
+
+    move-object/from16 v112, v2
+
+    move-object/from16 v113, v111
+
+    invoke-interface/range {v112 .. v114}, Landroidx/compose/foundation/layout/BoxScope;->align(Landroidx/compose/ui/Modifier;Landroidx/compose/ui/Alignment;)Landroidx/compose/ui/Modifier;
+
+    move-result-object v111
+
+    invoke-static {}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->getNoOpUpdate()Lkotlin/jvm/functions/Function1;
+
+    move-result-object v112
+
+    move-object/from16 v113, v76
+
+    const/16 v114, 0x0
+
+    const/16 v115, 0x0
+
+    invoke-static/range {v110 .. v115}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->AndroidView(Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+
     nop
 
     sget-object v0, Landroidx/compose/ui/graphics/Color;->Companion:Landroidx/compose/ui/graphics/Color$Companion;

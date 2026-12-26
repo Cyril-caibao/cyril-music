@@ -416,6 +416,14 @@ public final class CyrSpectrogram {
         int sr = pcm.getSampleRate();
         if (sr <= 0) sr = fallbackRate > 0 ? fallbackRate : 44100;
 
+        // 4.0.59：多声道 CYL/FLAC 片段（>2 声道）把第 3 声道起也混入频谱；立体声路径完全不变。
+        ExtraSource extra = null;
+        try {
+            if (CyrFfmpeg.channels(pcm) > 2) extra = ExtraSource.of(pcm);
+        } catch (Throwable ignored) {
+            extra = null;
+        }
+
         if (cols < 256) cols = 256;
         if (cols > MAX_IMG_W) cols = MAX_IMG_W;
         if (rows < 64) rows = 64;
@@ -474,7 +482,7 @@ public final class CyrSpectrogram {
             final int x1 = (int) ((long) cols * (pi + 1) / parts);
             ColumnTask task = new ColumnTask(idx, left, right, frames, sr, fftN,
                     win, rev, cosT, negSinT, rowLo, rowHi, cols, rows, x0, x1,
-                    q, colMax, errs);
+                    q, colMax, errs, extra);
             Thread th = new Thread(task, "cyr-spec-col-" + pi);
             th.setDaemon(true);
             th.setPriority(Thread.NORM_PRIORITY - 1);
@@ -519,6 +527,67 @@ public final class CyrSpectrogram {
         return br;
     }
 
+    /** 多声道源 WAV 的第 3 声道起读取器；只在 >2 声道片段使用，保持立体声路径零改动。 */
+    private static final class ExtraSource {
+        final java.io.File file;
+        final long dataOffset;
+        final int channels;
+        final int extraCount;
+        final int frames;
+
+        private ExtraSource(java.io.File file, long dataOffset, int channels, int frames) {
+            this.file = file;
+            this.dataOffset = dataOffset;
+            this.channels = channels;
+            this.extraCount = channels - 2;
+            this.frames = frames;
+        }
+
+        static ExtraSource of(PcmBuffer pcm) {
+            if (pcm == null) return null;
+            int ch = CyrFfmpeg.pcmSourceChannels(pcm);
+            if (ch <= 2) return null;
+            java.io.File f = CyrFfmpeg.pcmSourceFile(pcm);
+            if (f == null) return null;
+            int fr = CyrFfmpeg.pcmSourceFrames(pcm);
+            if (fr <= 0) fr = pcm.getFrames();
+            if (fr <= 0) return null;
+            long off = CyrFfmpeg.pcmSourceOffset(pcm);
+            if (off < 0) return null;
+            return new ExtraSource(f, off, ch, fr);
+        }
+
+        /** 读 start 起 n 帧的第 3..N 声道之和，写入 outSum[0..n)。短读部分补 0。 */
+        void readWindow(java.io.RandomAccessFile raf, int start, int n, byte[] buf, float[] outSum) throws java.io.IOException {
+            for (int i = 0; i < n; i++) outSum[i] = 0f;
+            if (start < 0) start = 0;
+            if (start >= frames) return;
+            if (start + n > frames) n = frames - start;
+            if (n <= 0) return;
+            int bpf = channels * 2;
+            long pos = dataOffset + (long) start * bpf;
+            raf.seek(pos);
+            int need = n * bpf;
+            int got = 0;
+            while (got < need) {
+                int k = raf.read(buf, got, need - got);
+                if (k <= 0) break;
+                got += k;
+            }
+            int gotFrames = got / bpf;
+            for (int i = 0; i < gotFrames; i++) {
+                int base = i * bpf + 4; // 跳过 L/R 两个声道（L/R 使用 PcmBuffer 内存数组，含编辑结果）
+                float sum = 0f;
+                for (int c = 2; c < channels; c++) {
+                    int q = base + (c - 2) * 2;
+                    short v = (short) ((buf[q] & 0xff) | ((buf[q + 1] & 0xff) << 8));
+                    sum += v / 32768f;
+                }
+                outSum[i] = sum;
+            }
+        }
+    }
+
     private static final class ColumnTask implements Runnable {
         private final int idx;
         private final float[] left, right;
@@ -529,22 +598,38 @@ public final class CyrSpectrogram {
         private final short[] q;
         private final float[] colMax;
         private final Throwable[] errs;
+        private final ExtraSource extra;
 
         ColumnTask(int idx, float[] left, float[] right, int frames, int sr, int fftN,
                    float[] win, int[] rev, float[] cosT, float[] negSinT,
                    int[] rowLo, int[] rowHi, int cols, int rows, int x0, int x1,
-                   short[] q, float[] colMax, Throwable[] errs) {
+                   short[] q, float[] colMax, Throwable[] errs, ExtraSource extra) {
             this.idx = idx; this.left = left; this.right = right;
             this.frames = frames; this.sr = sr; this.fftN = fftN;
             this.win = win; this.rev = rev; this.cosT = cosT; this.negSinT = negSinT;
             this.rowLo = rowLo; this.rowHi = rowHi;
             this.cols = cols; this.rows = rows; this.x0 = x0; this.x1 = x1;
             this.q = q; this.colMax = colMax; this.errs = errs;
+            this.extra = extra;
         }
 
         @Override public void run() {
+            java.io.RandomAccessFile exRaf = null;
+            byte[] exBuf = null;
+            float[] exSum = null;
+            int exCount = 0;
             try {
                 int n = fftN;
+                if (extra != null) {
+                    try {
+                        exRaf = new java.io.RandomAccessFile(extra.file, "r");
+                        exBuf = new byte[n * extra.channels * 2];
+                        exSum = new float[n];
+                        exCount = extra.extraCount;
+                    } catch (Throwable ignored) {
+                        exRaf = null;
+                    }
+                }
                 float[] re = new float[n];
                 float[] im = new float[n];
                 int[] revL = rev;
@@ -555,10 +640,26 @@ public final class CyrSpectrogram {
                     if (start < 0) start = 0;
                     if (start + n > frames) start = frames - n;
                     if (start < 0) start = 0;
+                    if (exRaf != null) {
+                        try {
+                            extra.readWindow(exRaf, start, n, exBuf, exSum);
+                        } catch (Throwable ignored) {
+                            java.util.Arrays.fill(exSum, 0f);
+                        }
+                    }
                     for (int i = 0; i < n; i++) {
                         int idx2 = start + i;
                         float s = left[idx2];
-                        if (right != null && idx2 < right.length) s = (s + right[idx2]) * 0.5f;
+                        int cnt = 1;
+                        if (right != null && idx2 < right.length) {
+                            s += right[idx2];
+                            cnt++;
+                        }
+                        if (exRaf != null) {
+                            s += exSum[i];
+                            cnt += exCount;
+                        }
+                        s /= cnt;
                         int r = revL[i];
                         re[r] = s * winL[i];
                         im[r] = 0f;
@@ -585,6 +686,10 @@ public final class CyrSpectrogram {
                 }
             } catch (Throwable t) {
                 errs[idx] = t;
+            } finally {
+                if (exRaf != null) {
+                    try { exRaf.close(); } catch (Throwable ignored) { }
+                }
             }
         }
     }

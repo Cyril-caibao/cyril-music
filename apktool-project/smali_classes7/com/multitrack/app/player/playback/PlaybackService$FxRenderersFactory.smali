@@ -75,7 +75,7 @@
     .line 207
     new-instance v1, Landroidx/media3/exoplayer/audio/DefaultAudioSink$DefaultAudioProcessorChain;
 
-    const/4 v2, 0x1
+    const/4 v2, 0x2
 
     new-array v3, v2, [Landroidx/media3/common/audio/AudioProcessor;
 
@@ -85,9 +85,21 @@
 
     const/4 v6, 0x0
 
+    const/4 v2, 0x1
+
     invoke-direct {v4, v6, v2, v5}, Lcom/multitrack/app/player/playback/FxAudioProcessor;-><init>(ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 
     aput-object v4, v3, v6
+
+    new-instance v4, Lcom/cyril/app/CyrPcmTap;
+
+    invoke-direct {v4}, Lcom/cyril/app/CyrPcmTap;-><init>()V
+
+    const/4 v6, 0x1
+
+    aput-object v4, v3, v6
+
+    const/4 v6, 0x0
 
     invoke-direct {v1, v3}, Landroidx/media3/exoplayer/audio/DefaultAudioSink$DefaultAudioProcessorChain;-><init>([Landroidx/media3/common/audio/AudioProcessor;)V
 

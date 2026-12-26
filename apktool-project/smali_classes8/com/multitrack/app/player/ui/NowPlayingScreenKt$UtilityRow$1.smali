@@ -78,11 +78,7 @@
 
     iget-object v0, p0, Lcom/multitrack/app/player/ui/NowPlayingScreenKt$UtilityRow$1;->$container:Lcom/multitrack/app/player/AppContainer;
 
-    invoke-virtual {v0}, Lcom/multitrack/app/player/AppContainer;->getPlayback()Lcom/multitrack/app/player/playback/PlaybackManager;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Lcom/multitrack/app/player/playback/PlaybackManager;->cycleRepeat()V
+    invoke-static {v0}, Lcom/cyril/app/CyrPlayMode;->cycle(Lcom/multitrack/app/player/AppContainer;)V
 
     return-void
 .end method

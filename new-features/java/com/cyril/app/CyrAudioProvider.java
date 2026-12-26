@@ -34,9 +34,18 @@ public final class CyrAudioProvider extends ContentProvider {
             long size = parseLong(uri.getQueryParameter("s"));
             String title = uri.getQueryParameter("t");
             if (title == null || title.length() == 0) title = new File(path).getName();
-            File cache = CyrPlay.cacheFile(path, mtime, size);
-            if (cache == null) throw new FileNotFoundException("缓存路径不可用");
-            CyrPlay.decodeToCache(path, cache, title);
+            long cs = parseLong(uri.getQueryParameter("cs"), -1L);
+            long ce = parseLong(uri.getQueryParameter("ce"), -1L);
+            File cache;
+            if (ce > cs && cs >= 0) {
+                cache = CyrPlay.cueCacheFile(path, mtime, size, cs, ce);
+                if (cache == null) throw new FileNotFoundException("缓存路径不可用");
+                CyrPlay.decodeCylRangeToCache(path, cache, cs, ce, title);
+            } else {
+                cache = CyrPlay.cacheFile(path, mtime, size);
+                if (cache == null) throw new FileNotFoundException("缓存路径不可用");
+                CyrPlay.decodeToCache(path, cache, title);
+            }
             if (!cache.exists() || cache.length() <= 0) throw new FileNotFoundException("解码结果为空");
             return ParcelFileDescriptor.open(cache, ParcelFileDescriptor.MODE_READ_ONLY);
         } catch (FileNotFoundException e) {
@@ -47,10 +56,14 @@ public final class CyrAudioProvider extends ContentProvider {
     }
 
     private static long parseLong(String s) {
+        return parseLong(s, 0L);
+    }
+
+    private static long parseLong(String s, long def) {
         try {
-            return s == null ? 0L : Long.parseLong(s);
+            return s == null ? def : Long.parseLong(s);
         } catch (Throwable ignored) {
-            return 0L;
+            return def;
         }
     }
 
