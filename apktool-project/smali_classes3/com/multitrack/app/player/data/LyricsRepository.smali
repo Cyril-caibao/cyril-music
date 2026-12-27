@@ -1960,6 +1960,9 @@
 .method public final invalidate(J)Ljava/util/List;
     .locals 2
     .param p1, "songId"    # J
+
+    # 4.0.71：歌词被修改/保存后立刻清掉特效缓存里的旧歌词
+    invoke-static {v3, v4}, Lcom/cyril/app/CyrLyricFxBus;->invalidateAppLyricsById(J)V
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "(J)",
@@ -2021,6 +2024,14 @@
 
     move-result-object v0
 
+    # 4.0.70：把歌词页同源解析结果同步给歌词特效总线（只读返回结果，不影响歌词页）
+    if-eqz p1, :cyr_lfx_no_song
+
+    move-object v1, v0
+
+    invoke-static {p1, v1}, Lcom/cyril/app/CyrLyricFxBus;->setAppLyricsFromSong(Ljava/lang/Object;Ljava/lang/Object;)V
+
+    :cyr_lfx_no_song
     .line 36
     return-object v0
 .end method

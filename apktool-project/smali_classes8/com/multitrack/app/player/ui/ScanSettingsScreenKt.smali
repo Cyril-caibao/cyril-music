@@ -5347,6 +5347,56 @@
 
     invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 
+    # 4.0.69：歌词触发特效开关入口（设置 → 界面）
+    new-instance v0, Lcom/cyril/app/CyrLyricFxSettingsClick;
+
+    invoke-direct {v0}, Lcom/cyril/app/CyrLyricFxSettingsClick;-><init>()V
+
+    move-object/from16 v60, v0
+
+    check-cast v60, Lkotlin/jvm/functions/Function0;
+
+    const/16 v62, 0x180
+
+    const/16 v63, 0x0
+
+    move-object/from16 v61, v1
+
+    const/16 v59, 0x1
+
+    const/16 v58, 0x0
+
+    const-string v56, "\u6b4c\u8bcd\u89e6\u53d1\u7279\u6548"
+
+    const-string v57, "\u5f53\u524d\u6b4c\u8bcd\u547d\u4e2d\u5173\u952e\u8bcd\u65f6\u663e\u793a\u661f\u5149 / \u96e8\u96ea / \u7231\u5fc3 / \u70df\u82b1\u7b49\u7279\u6548\uff08\u53ef\u5173\u95ed\uff09"
+
+    invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
+
+    # 4.0.72：全盘扫描歌词入口（设置 → 界面），同目录歌词优先，其次全盘扫描
+    new-instance v0, Lcom/cyril/app/CyrLyricsScanSettingsClick;
+
+    invoke-direct {v0}, Lcom/cyril/app/CyrLyricsScanSettingsClick;-><init>()V
+
+    move-object/from16 v60, v0
+
+    check-cast v60, Lkotlin/jvm/functions/Function0;
+
+    const/16 v62, 0x180
+
+    const/16 v63, 0x0
+
+    move-object/from16 v61, v1
+
+    const/16 v59, 0x1
+
+    const/16 v58, 0x0
+
+    const-string v56, "\u5168\u76d8\u626b\u63cf\u6b4c\u8bcd"
+
+    const-string v57, "\u540c\u76ee\u5f55 .lrc \u4f18\u5148\uff1b\u627e\u4e0d\u5230\u65f6\u5168\u76d8\u626b\u63cf\u5b58\u50a8\u5339\u914d\u7684 .lrc\uff08\u53ef\u5f00\u5173\uff0c\u53ef\u7acb\u5373\u626b\u63cf\uff09"
+
+    invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
+
     const-string v0, "\u4fe1\u606f"
 
     const/4 v5, 0x6

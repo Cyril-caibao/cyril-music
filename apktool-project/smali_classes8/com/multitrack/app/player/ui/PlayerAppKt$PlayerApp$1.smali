@@ -5003,6 +5003,39 @@
 
     invoke-static/range {v110 .. v115}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->AndroidView(Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
 
+    # 4.0.69：歌词触发特效全屏透明叠层（频谱之后、NavigationBar 之前；不拦截触摸）
+    new-instance v110, Lcom/cyril/app/CyrLyricFxFactory;
+
+    invoke-direct/range {v110 .. v110}, Lcom/cyril/app/CyrLyricFxFactory;-><init>()V
+
+    check-cast v110, Lkotlin/jvm/functions/Function1;
+
+    sget-object v111, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
+
+    check-cast v111, Landroidx/compose/ui/Modifier;
+
+    const/16 v112, 0x0
+
+    const/16 v113, 0x1
+
+    const/16 v114, 0x0
+
+    invoke-static/range {v111 .. v114}, Landroidx/compose/foundation/layout/SizeKt;->fillMaxSize$default(Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+
+    move-result-object v111
+
+    invoke-static {}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->getNoOpUpdate()Lkotlin/jvm/functions/Function1;
+
+    move-result-object v112
+
+    move-object/from16 v113, v76
+
+    const/16 v114, 0x0
+
+    const/16 v115, 0x0
+
+    invoke-static/range {v110 .. v115}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->AndroidView(Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+
     nop
 
     sget-object v0, Landroidx/compose/ui/graphics/Color;->Companion:Landroidx/compose/ui/graphics/Color$Companion;

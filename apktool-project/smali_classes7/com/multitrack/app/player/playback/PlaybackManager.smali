@@ -2920,6 +2920,26 @@
     .local v3, "next":Lcom/multitrack/app/player/playback/PlaybackUi;
     move-object/from16 v26, v3
 
+    # 4.0.69：把当前显示歌曲的实时进度写给歌词特效总线（只读状态，不改播放逻辑）
+    invoke-virtual/range {v26 .. v26}, Lcom/multitrack/app/player/playback/PlaybackUi;->getSongId()J
+    move-result-wide v27
+    invoke-virtual/range {v26 .. v26}, Lcom/multitrack/app/player/playback/PlaybackUi;->getPositionMs()J
+    move-result-wide v29
+    invoke-virtual/range {v26 .. v26}, Lcom/multitrack/app/player/playback/PlaybackUi;->isPlaying()Z
+    move-result v31
+    invoke-virtual/range {v26 .. v26}, Lcom/multitrack/app/player/playback/PlaybackUi;->getDurationMs()J
+    move-result-wide v32
+    const-string v34, ""
+    const-string v35, ""
+    move-object/from16 v36, v24
+    if-eqz v36, :cyr_lfx_no_song
+    invoke-virtual/range {v36 .. v36}, Lcom/multitrack/app/player/data/SongEntity;->getPath()Ljava/lang/String;
+    move-result-object v34
+    invoke-virtual/range {v36 .. v36}, Lcom/multitrack/app/player/data/SongEntity;->getTitle()Ljava/lang/String;
+    move-result-object v35
+    :cyr_lfx_no_song
+    invoke-static/range {v27 .. v35}, Lcom/cyril/app/CyrLyricFxBus;->update(JJZJLjava/lang/String;Ljava/lang/String;)V
+
     .line 514
     invoke-direct/range {p0 .. p1}, Lcom/multitrack/app/player/playback/PlaybackManager;->originalIndexOfCurrent(Landroidx/media3/common/Player;)I
 

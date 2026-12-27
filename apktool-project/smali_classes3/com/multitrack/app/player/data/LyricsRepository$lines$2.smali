@@ -266,6 +266,13 @@
 
     if-nez v4, :cond_1
 
+    # 4.0.72：同目录 sidecar 未命中时，若开启全盘扫描则先找全盘匹配的 .lrc（反射调用 parseOf 返回同类型 Line）
+    invoke-static {v2, v3}, Lcom/cyril/app/CyrLrcBridge;->fullScanLyrics(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;
+
+    move-result-object v4
+
+    if-nez v4, :cond_1
+
     invoke-static {v2, v3}, Lcom/multitrack/app/player/data/LyricsRepository;->access$embedded(Lcom/multitrack/app/player/data/LyricsRepository;Lcom/multitrack/app/player/data/SongEntity;)Ljava/util/List;
 
     move-result-object v4

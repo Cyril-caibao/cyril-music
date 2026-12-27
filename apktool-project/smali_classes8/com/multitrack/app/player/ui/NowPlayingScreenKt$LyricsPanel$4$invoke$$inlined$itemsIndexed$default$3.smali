@@ -120,7 +120,7 @@
 .end method
 
 .method public final invoke(Landroidx/compose/foundation/lazy/LazyItemScope;ILandroidx/compose/runtime/Composer;I)V
-    .locals 60
+    .locals 69
 
     move-object/from16 v0, p0
 
@@ -235,6 +235,17 @@
 
     check-cast v5, Lcom/multitrack/app/player/data/LyricsRepository$Stanza;
 
+    # 4.0.73：为这一段歌词（含翻译行）创建点击跳转进度回调
+    new-instance v60, Lcom/cyril/app/CyrLyricSeekClick;
+
+    invoke-virtual {v5}, Lcom/multitrack/app/player/data/LyricsRepository$Stanza;->getAtMs()J
+
+    move-result-wide v61
+
+    invoke-direct/range {v60 .. v62}, Lcom/cyril/app/CyrLyricSeekClick;-><init>(J)V
+
+    move-object/16 v64, v60
+
     move-object/from16 v8, p1
 
     move/from16 v9, p2
@@ -306,6 +317,19 @@
     move-result v13
 
     invoke-static {v6, v13, v1}, Landroidx/compose/foundation/layout/PaddingKt;->padding-VpY3zN4(Landroidx/compose/ui/Modifier;FF)Landroidx/compose/ui/Modifier;
+
+    move-result-object v1
+
+    # 4.0.73：整段歌词可点击 → 跳转到 atMs 对应播放进度
+    move-object/16 v60, v1
+
+    const/16 v61, 0x1
+
+    const/16 v62, 0x0
+
+    const/16 v63, 0x0
+
+    invoke-static/range {v60 .. v64}, Landroidx/compose/foundation/ClickableKt;->clickable-XHw0xAI(Landroidx/compose/ui/Modifier;ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Lkotlin/jvm/functions/Function0;)Landroidx/compose/ui/Modifier;
 
     move-result-object v1
 
