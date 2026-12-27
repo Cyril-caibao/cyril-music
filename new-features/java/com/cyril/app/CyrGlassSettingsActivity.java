@@ -17,6 +17,7 @@ import android.widget.Toast;
 
 /** 外观设置：液态玻璃 / 旧版静态玻璃。 */
 public class CyrGlassSettingsActivity extends Activity {
+    private boolean quiet;
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
     /** 0.80 – 1.80 映射到 0 – 100。 */
@@ -75,16 +76,34 @@ public class CyrGlassSettingsActivity extends Activity {
         cardLp.topMargin = dp(20);
         root.addView(card, cardLp);
 
-        Switch sw = new Switch(this);
+        // 4.0.88：Glasmio 新 CYR 玻璃界面开关（关闭 = 恢复 4.0.86 旧版界面）
+        final Switch swGlasmio = new Switch(this);
+        swGlasmio.setText("CYR 编码页使用 Glasmio 新玻璃界面");
+        swGlasmio.setTextColor(0xFFFFFFFF);
+        swGlasmio.setTextSize(16);
+        swGlasmio.setChecked(CyrGlassPrefs.isGlasmioUi(this));
+        swGlasmio.setPadding(0, 0, 0, 0);
+        card.addView(swGlasmio, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        TextView newHint = new TextView(this);
+        newHint.setText("开启 = 新玻璃组件（Clear / Regular 玻璃卡片与按钮）；关闭 = 恢复 4.0.86 旧版 CYR 编码界面。\n切换后请返回并重启 App 生效。");
+        newHint.setTextColor(0xFF7D8CA6);
+        newHint.setTextSize(12);
+        newHint.setLineSpacing(dp(2), 1f);
+        card.addView(newHint, new LinearLayout.LayoutParams(-1, -2));
+
+        final Switch sw = new Switch(this);
         sw.setText("液态玻璃折射材质");
         sw.setTextColor(0xFFFFFFFF);
         sw.setTextSize(16);
         sw.setChecked(CyrGlassPrefs.isLiquid(this));
         sw.setPadding(0, 0, 0, 0);
-        card.addView(sw, new LinearLayout.LayoutParams(-1, dp(52)));
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(-1, dp(52));
+        swLp.topMargin = dp(10);
+        card.addView(sw, swLp);
 
         TextView hint = new TextView(this);
-        hint.setText("关闭 = 旧版静态玻璃（cyr_glass_button / cyr_glass_tab）\n切换后请返回并重启 App 生效。");
+        hint.setText("关闭 = 旧版静态玻璃（仅影响其它页面；CYR 编码界面的新旧界面由上方开关决定）\n切换后请返回并重启 App 生效。");
         hint.setTextColor(0xFF7D8CA6);
         hint.setTextSize(12);
         hint.setLineSpacing(dp(2), 1f);
@@ -92,10 +111,90 @@ public class CyrGlassSettingsActivity extends Activity {
 
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (quiet) return;
                 CyrGlassPrefs.setLiquid(CyrGlassSettingsActivity.this, isChecked);
                 Toast.makeText(CyrGlassSettingsActivity.this,
                         isChecked ? "已开启液态玻璃，重启 App 后生效" : "已恢复旧版静态玻璃，重启 App 后生效",
                         Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        // 4.0.87：播放页底部导航栏 Clear 玻璃开关（即时生效，无需重启）
+        final Switch navClear = new Switch(this);
+        navClear.setText("播放页底部导航栏 Clear 玻璃");
+        navClear.setTextColor(0xFFFFFFFF);
+        navClear.setTextSize(16);
+        navClear.setChecked(CyrGlassPrefs.isNavClear(this));
+        navClear.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(-1, dp(52));
+        navLp.topMargin = dp(6);
+        card.addView(navClear, navLp);
+
+        TextView navHint = new TextView(this);
+        navHint.setText("参考 Glasmio Clear 原版：极清透（0.75dp 微扩散）、几乎不染色、贴边轻微折射与细亮高光；底栏内部完全透明，可直接透出歌词、频谱与可视化。\n关闭 = 旧版深色渐变（黑 12%→62%）底栏 + 白色描边；切换后立即生效。");
+        navHint.setTextColor(0xFF7D8CA6);
+        navHint.setTextSize(12);
+        navHint.setLineSpacing(dp(2), 1f);
+        card.addView(navHint, new LinearLayout.LayoutParams(-1, -2));
+
+        navClear.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (quiet) return;
+                CyrGlassPrefs.setNavClear(CyrGlassSettingsActivity.this, isChecked);
+                Toast.makeText(CyrGlassSettingsActivity.this,
+                        isChecked ? "已开启 Clear 玻璃底栏" : "已恢复旧版深色渐变底栏",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        swGlasmio.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (quiet) return;
+                CyrGlassPrefs.setGlasmioUi(CyrGlassSettingsActivity.this, isChecked);
+                Toast.makeText(CyrGlassSettingsActivity.this,
+                        isChecked ? "已开启 Glasmio 新玻璃界面，重启 App 后生效" : "已切换回 4.0.86 旧版 CYR 界面，重启 App 后生效",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        // 4.0.88：一键恢复旧版界面按钮（旧 CYR + 旧深色底栏）
+        final Button btnOld = new Button(this);
+        btnOld.setText("一键恢复旧版界面（旧版 CYR + 旧版深色底栏）");
+        btnOld.setAllCaps(false);
+        btnOld.setTextColor(0xFFFFE1E1);
+        btnOld.setTextSize(14);
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(0xFF3A1820);
+        btnBg.setCornerRadius(dp(14));
+        btnBg.setStroke(dp(1), 0x66FF8A8A);
+        btnOld.setBackground(btnBg);
+        btnOld.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(48));
+        btnLp.topMargin = dp(14);
+        card.addView(btnOld, btnLp);
+
+        TextView oldHint = new TextView(this);
+        oldHint.setText("一键同时关闭 Glasmio 新 CYR 界面与 Clear 底栏：底栏立即恢复为旧版深色渐变，CYR 编码页重启 App 后恢复 4.0.86 旧版玻璃界面。");
+        oldHint.setTextColor(0xFF7D8CA6);
+        oldHint.setTextSize(12);
+        oldHint.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams oldHintLp = new LinearLayout.LayoutParams(-1, -2);
+        oldHintLp.topMargin = dp(6);
+        card.addView(oldHint, oldHintLp);
+
+        btnOld.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                quiet = true;
+                CyrGlassPrefs.setGlasmioUi(CyrGlassSettingsActivity.this, false);
+                CyrGlassPrefs.setNavClear(CyrGlassSettingsActivity.this, false);
+                CyrGlassPrefs.setLiquid(CyrGlassSettingsActivity.this, true);
+                swGlasmio.setChecked(false);
+                navClear.setChecked(false);
+                sw.setChecked(true);
+                quiet = false;
+                Toast.makeText(CyrGlassSettingsActivity.this,
+                        "已恢复旧版界面：底栏立即生效，CYR 编码页重启 App 后生效",
+                        Toast.LENGTH_LONG).show();
             }
         });
 

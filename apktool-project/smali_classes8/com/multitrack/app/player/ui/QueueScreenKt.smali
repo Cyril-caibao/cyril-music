@@ -1916,7 +1916,7 @@
 
     move-result-object v53
 
-    const/16 v1, 0xa
+    const/16 v1, 0x1c
 
     const/4 v3, 0x0
 
@@ -1975,6 +1975,11 @@
     move-result v11
 
     invoke-static {v3, v6, v11}, Landroidx/compose/foundation/layout/PaddingKt;->padding-VpY3zN4(Landroidx/compose/ui/Modifier;FF)Landroidx/compose/ui/Modifier;
+
+    move-result-object v55
+
+    # 4.0.97: 队列页搜索框接入 Clear 玻璃（向根 RenderEffect 上报坐标）
+    invoke-static/range {v55 .. v55}, Lcom/cyril/app/CyrSearchGlassDraw;->withSearchGlass(Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
 
     move-result-object v55
 

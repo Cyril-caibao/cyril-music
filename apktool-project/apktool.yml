@@ -12,8 +12,8 @@ packageInfo:
   forcedPackageId: 127
   renameManifestPackage: null
 versionInfo:
-  versionCode: 150
-  versionName: 3.63-ai-4.0.73
+  versionCode: '176'
+  versionName: 3.63-ai-4.0.99
 resourcesAreCompressed: false
 sharedLibrary: false
 sparseResources: false

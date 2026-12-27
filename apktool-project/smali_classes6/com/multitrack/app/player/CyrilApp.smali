@@ -94,6 +94,9 @@
 
     invoke-static {}, Lcom/cyril/app/CyrCrashGuard;->install()V
 
+    # 4.0.74：启动时若模型已下载则恢复/继续后台歌词解析
+    invoke-static {p0}, Lcom/cyril/app/CyrLyricsAiEngine;->ensureStarted(Landroid/content/Context;)V
+
     .line 38
     :try_start_0
     sget-object v0, Lkotlin/Result;->Companion:Lkotlin/Result$Companion;

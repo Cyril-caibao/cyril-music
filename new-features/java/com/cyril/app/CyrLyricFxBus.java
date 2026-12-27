@@ -41,6 +41,20 @@ public final class CyrLyricFxBus {
 
     private CyrLyricFxBus() { }
 
+    public static long currentSongId() {
+        return songId;
+    }
+
+    public static String currentPath() {
+        String p = path;
+        return p == null ? "" : p;
+    }
+
+    public static String currentTitle() {
+        String t = title;
+        return t == null ? "" : t;
+    }
+
     public static synchronized void update(long id, long pos, boolean isPlaying, long dur,
                                            String songPath, String songTitle) {
         songId = id;

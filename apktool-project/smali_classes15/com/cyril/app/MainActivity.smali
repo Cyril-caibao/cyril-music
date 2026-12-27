@@ -604,6 +604,10 @@
 
     move-result-object v0
 
+    iget-object v1, p0, Lcom/cyril/app/MainActivity;->bg:Landroid/widget/ImageView;
+
+    invoke-static {v2, v1}, Lcom/cyril/app/CyrBackdropSharp;->setFromRaw(Landroid/graphics/Bitmap;Landroid/view/View;)V
+
     .line 468
     iget-object v1, p0, Lcom/cyril/app/MainActivity;->bg:Landroid/widget/ImageView;
 

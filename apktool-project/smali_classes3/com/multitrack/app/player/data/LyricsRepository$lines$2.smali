@@ -178,7 +178,7 @@
 .end method
 
 .method public final invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
-    .locals 5
+    .locals 6
 
     invoke-static {}, Lkotlin/coroutines/intrinsics/IntrinsicsKt;->getCOROUTINE_SUSPENDED()Ljava/lang/Object;
 
@@ -264,16 +264,45 @@
 
     move-result-object v4
 
-    if-nez v4, :cond_1
+    # 4.0.78：不只看 null，空列表也算没歌词，继续下一级回退
+    invoke-static {v4}, Lcom/cyril/app/CyrLrcBridge;->hasLines(Ljava/lang/Object;)Z
 
+    move-result v5
+
+    if-eqz v5, :cyr_lyr_try_full
+
+    goto :cond_1
+
+    :cyr_lyr_try_full
     # 4.0.72：同目录 sidecar 未命中时，若开启全盘扫描则先找全盘匹配的 .lrc（反射调用 parseOf 返回同类型 Line）
     invoke-static {v2, v3}, Lcom/cyril/app/CyrLrcBridge;->fullScanLyrics(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;
 
     move-result-object v4
 
-    if-nez v4, :cond_1
+    invoke-static {v4}, Lcom/cyril/app/CyrLrcBridge;->hasLines(Ljava/lang/Object;)Z
 
+    move-result v5
+
+    if-eqz v5, :cyr_lyr_try_embed
+
+    goto :cond_1
+
+    :cyr_lyr_try_embed
     invoke-static {v2, v3}, Lcom/multitrack/app/player/data/LyricsRepository;->access$embedded(Lcom/multitrack/app/player/data/LyricsRepository;Lcom/multitrack/app/player/data/SongEntity;)Ljava/util/List;
+
+    move-result-object v4
+
+    invoke-static {v4}, Lcom/cyril/app/CyrLrcBridge;->hasLines(Ljava/lang/Object;)Z
+
+    move-result v5
+
+    if-eqz v5, :cyr_lyr_try_ai
+
+    goto :cond_1
+
+    :cyr_lyr_try_ai
+    # 4.0.76/4.0.78：没有任何常规歌词时，回退读取离线模型生成的私有目录 AI 歌词，让播放页能显示
+    invoke-static {v2, v3}, Lcom/cyril/app/CyrLrcBridge;->aiLyrics(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;
 
     move-result-object v4
 
@@ -323,6 +352,36 @@
     .line 34
     .local v1, "parsed":Ljava/util/List;
     :cond_3
+    # 4.0.86：runCatching 内部任何一级（sidecar/全盘/内嵌）抛异常或返回空时，都在协程 IO 线程内再兜底读一次 AI 私有歌词。
+    # 注意不能放在 LyricsRepository.lines() 外层（那里的 move-result-object 可能是 COROUTINE_SUSPENDED 令牌，
+    # 4.0.85 误把 AI 列表当作同步返回结果会破坏协程状态机，触发 CoroutinesInternalError 闪退）。
+    move-object v2, v1
+
+    check-cast v2, Ljava/util/Collection;
+
+    invoke-interface {v2}, Ljava/util/Collection;->isEmpty()Z
+
+    move-result v2
+
+    if-nez v2, :cyr_ll2_has_lines
+
+    iget-object v2, v0, Lcom/multitrack/app/player/data/LyricsRepository$lines$2;->this$0:Lcom/multitrack/app/player/data/LyricsRepository;
+
+    iget-object v3, v0, Lcom/multitrack/app/player/data/LyricsRepository$lines$2;->$song:Lcom/multitrack/app/player/data/SongEntity;
+
+    invoke-static {v2, v3}, Lcom/cyril/app/CyrLrcBridge;->aiLyrics(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;
+
+    move-result-object v2
+
+    invoke-static {v2}, Lcom/cyril/app/CyrLrcBridge;->hasLines(Ljava/lang/Object;)Z
+
+    move-result v3
+
+    if-eqz v3, :cyr_ll2_has_lines
+
+    move-object v1, v2
+
+    :cyr_ll2_has_lines
     move-object v2, v1
 
     check-cast v2, Ljava/util/Collection;

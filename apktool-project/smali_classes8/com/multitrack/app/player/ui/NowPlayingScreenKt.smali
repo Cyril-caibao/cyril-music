@@ -433,6 +433,11 @@
 
     move-wide/from16 v9, p1
 
+    # 4.0.84：歌词列表为空时，用特效总线已验证可用的当前歌曲 path/title 兜底读取 AI 歌词，保证播放页文字显示
+    invoke-static/range {v8 .. v10}, Lcom/cyril/app/CyrLrcBridge;->aiLyricsForPanel(Ljava/util/List;J)Ljava/util/List;
+
+    move-result-object v8
+
     const v0, 0x46fb485f
 
     move-object/from16 v1, p5
@@ -498,7 +503,7 @@
 
     invoke-static {v15, v0}, Landroidx/compose/runtime/ComposerKt;->sourceInformation(Landroidx/compose/runtime/Composer;Ljava/lang/String;)V
 
-    invoke-interface/range {p0 .. p0}, Ljava/util/List;->isEmpty()Z
+    invoke-interface {v8}, Ljava/util/List;->isEmpty()Z
 
     move-result v0
 
@@ -894,7 +899,7 @@
 
     move-object v0, v12
 
-    move-object/from16 v1, p0
+    move-object/from16 v1, v8
 
     move-wide/from16 v2, p1
 
@@ -1283,7 +1288,7 @@
 
     move-object v0, v12
 
-    move-object/from16 v1, p0
+    move-object/from16 v1, v8
 
     move-wide/from16 v2, p1
 
@@ -2136,6 +2141,11 @@
     const/4 v1, 0x0
 
     :goto_11
+    # 4.0.76：把 produceState 的 key 包一层 AI 歌词刷新信号；后台解析完成当前歌曲时会触发播放页重新加载
+    invoke-static {v1}, Lcom/cyril/app/CyrLrcBridge;->lyricsKey(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v1
+
     new-instance v2, Lcom/multitrack/app/player/ui/NowPlayingScreenKt$NowPlayingScreen$lyrics$2;
 
     move-object/from16 v37, v14

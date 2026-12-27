@@ -118,6 +118,11 @@
 
     move-result-object p0
 
+    # 4.0.96: createScaledBitmap 尺寸相同时返回源不可变位图，boxBlur 的 setPixels 会抛 Bitmap is immutable
+    invoke-static {p0}, Lcom/cyril/app/CyrBgFix;->ensureMutable(Landroid/graphics/Bitmap;)Landroid/graphics/Bitmap;
+
+    move-result-object p0
+
     .line 94
     if-ne p1, v1, :cond_5
 

@@ -295,6 +295,8 @@
     move-object p1, v7
 
     :cond_2
+    # 4.0.79：撤回 4.0.78 在 Compose produceState 里直接读 AI 歌词的注入，恢复原版最短路径，
+    # AI 歌词统一由 LyricsRepository$lines$2 的 hasLines 回退提供，避免打开播放页闪退。
     invoke-interface {v2, p1}, Landroidx/compose/runtime/ProduceStateScope;->setValue(Ljava/lang/Object;)V
 
     sget-object p1, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;

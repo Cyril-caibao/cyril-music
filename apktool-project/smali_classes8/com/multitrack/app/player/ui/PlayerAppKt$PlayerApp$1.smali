@@ -2148,6 +2148,11 @@
 
     move-result-object v0
 
+    # 4.0.92: Clear 玻璃实时渲染节点（自建 Android RenderNode 录制页面内容 + 原版 RenderEffect）
+    invoke-static {v0}, Lcom/cyril/app/CyrComposeGlassDraw;->withGlass(Landroidx/compose/ui/Modifier;)Landroidx/compose/ui/Modifier;
+
+    move-result-object v0
+
     const/4 v1, 0x6
 
     const/4 v3, 0x0
@@ -5036,6 +5041,39 @@
 
     invoke-static/range {v110 .. v115}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->AndroidView(Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
 
+    # 4.0.87：播放页底部导航栏 Clear 玻璃叠层（Glasmio Clear 材质，不拦截触摸；位于 NavigationBar 之下、歌词特效之上）
+    new-instance v110, Lcom/cyril/app/CyrNavClearFactory;
+
+    invoke-direct/range {v110 .. v110}, Lcom/cyril/app/CyrNavClearFactory;-><init>()V
+
+    check-cast v110, Lkotlin/jvm/functions/Function1;
+
+    sget-object v111, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
+
+    check-cast v111, Landroidx/compose/ui/Modifier;
+
+    const/16 v112, 0x0
+
+    const/16 v113, 0x1
+
+    const/16 v114, 0x0
+
+    invoke-static/range {v111 .. v114}, Landroidx/compose/foundation/layout/SizeKt;->fillMaxSize$default(Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+
+    move-result-object v111
+
+    invoke-static {}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->getNoOpUpdate()Lkotlin/jvm/functions/Function1;
+
+    move-result-object v112
+
+    move-object/from16 v113, v76
+
+    const/16 v114, 0x0
+
+    const/16 v115, 0x0
+
+    invoke-static/range {v110 .. v115}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->AndroidView(Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+
     nop
 
     sget-object v0, Landroidx/compose/ui/graphics/Color;->Companion:Landroidx/compose/ui/graphics/Color$Companion;
@@ -5194,9 +5232,8 @@
 
     const/16 v67, 0x0
 
-    invoke-static/range {v63 .. v69}, Landroidx/compose/foundation/BorderKt;->border-xT4_qwU$default(Landroidx/compose/ui/Modifier;FJLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
-
-    move-result-object v46
+    # 4.0.87：移除底栏 Compose 白色描边，交由 Clear 玻璃叠层绘制高光/描边
+    move-object/from16 v46, v63
 
     nop
 

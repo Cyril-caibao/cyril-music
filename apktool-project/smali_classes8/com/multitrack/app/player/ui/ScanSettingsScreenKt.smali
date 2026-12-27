@@ -5397,6 +5397,81 @@
 
     invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 
+    # 4.0.74：离线歌词识别模型下载入口（中文/英文 + tiny/base/small）
+    new-instance v0, Lcom/cyril/app/CyrLyricsModelSettingsClick;
+
+    invoke-direct {v0}, Lcom/cyril/app/CyrLyricsModelSettingsClick;-><init>()V
+
+    move-object/from16 v60, v0
+
+    check-cast v60, Lkotlin/jvm/functions/Function0;
+
+    const/16 v62, 0x180
+
+    const/16 v63, 0x0
+
+    move-object/from16 v61, v1
+
+    const/16 v59, 0x1
+
+    const/16 v58, 0x0
+
+    const-string v56, "\u79bb\u7ebf\u6b4c\u8bcd\u8bc6\u522b\u6a21\u578b"
+
+    const-string v57, "\u4e0b\u8f7d\u4e2d\u6587/\u82f1\u6587 Whisper \u79bb\u7ebf\u6a21\u578b\uff08\u53ef\u9009 tiny/base/small \u91cf\u7ea7\uff09\uff0c\u4e0b\u8f7d\u540e\u540e\u53f0\u89e3\u6790\u5168\u90e8\u6b4c\u66f2\u6b4c\u8bcd\uff08\u81ea\u52a8\u53bb\u91cd\uff0c\u4ec5\u5b58\u79c1\u6709\u76ee\u5f55\u7528\u4e8e\u7279\u6548\uff0c\u4e0d\u5199\u5165\u97f3\u4e50\uff1b\u6807\u7b7e\u9875\u53ef\u5bfc\u51fa LRC\uff09"
+
+    invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
+
+    # 4.0.89：玻璃界面与材质设置
+    new-instance v0, Lcom/cyril/app/CyrGlassUiSettingsClick;
+
+    invoke-direct {v0}, Lcom/cyril/app/CyrGlassUiSettingsClick;-><init>()V
+
+    move-object/from16 v60, v0
+
+    check-cast v60, Lkotlin/jvm/functions/Function0;
+
+    const/16 v62, 0x180
+
+    const/16 v63, 0x0
+
+    move-object/from16 v61, v1
+
+    const/16 v59, 0x1
+
+    const/16 v58, 0x0
+
+    const-string v56, "\u73bb\u7483\u754c\u9762\u4e0e\u6750\u8d28\u8bbe\u7f6e"
+
+    const-string v57, "Glasmio \u65b0 CYR \u73bb\u7483\u754c\u9762 / Clear \u5e95\u680f\u5f00\u5173 / \u65e7\u7248\u6db2\u6001\u73bb\u7483\uff08\u70b9\u51fb\u8fdb\u5165\u5b8c\u6574\u8bbe\u7f6e\uff09"
+
+    invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
+
+    # 4.0.89：一键恢复旧版界面
+    new-instance v0, Lcom/cyril/app/CyrRestoreOldUiClick;
+
+    invoke-direct {v0}, Lcom/cyril/app/CyrRestoreOldUiClick;-><init>()V
+
+    move-object/from16 v60, v0
+
+    check-cast v60, Lkotlin/jvm/functions/Function0;
+
+    const/16 v62, 0x180
+
+    const/16 v63, 0x0
+
+    move-object/from16 v61, v1
+
+    const/16 v59, 0x1
+
+    const/16 v58, 0x0
+
+    const-string v56, "\u4e00\u952e\u6062\u590d\u65e7\u7248\u754c\u9762"
+
+    const-string v57, "\u5173\u95ed Glasmio \u65b0 CYR \u73bb\u7483\u4e0e Clear \u5e95\u680f\uff0c\u6062\u590d 4.0.86 \u65e7\u7248\u754c\u9762\uff08\u5e95\u680f\u7acb\u5373\u751f\u6548\uff0cCYR \u9875\u91cd\u542f App \u540e\u751f\u6548\uff09"
+
+    invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
+
     const-string v0, "\u4fe1\u606f"
 
     const/4 v5, 0x6

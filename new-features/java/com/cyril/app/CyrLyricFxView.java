@@ -10,6 +10,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.graphics.SweepGradient;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -29,7 +30,8 @@ import java.util.concurrent.Executors;
  *     播放位置 / 是否播放；只读，不改变播放器行为。
  *   - CyrLyricFxLyrics：后台线程读取同目录同名 .lrc 或内嵌歌词并解析时间轴；只用带时间轴的歌词。
  *   - CyrLyricFxKeywords：当前歌词句命中触发词时返回特效类型（星光 / 雨 / 雪 / 爱心 / 火焰 / 花瓣 /
- *     海浪 / 气泡 / 月光 / 光芒 / 夜空 / 风 / 雷电 / 梦幻 / 烟花 / 彩纸 / 落叶）。
+ *     海浪 / 气泡 / 月光 / 光芒 / 夜空 / 风 / 雷电 / 梦幻 / 烟花 / 彩纸 / 落叶 / 彩虹 / 极光 / 萤火 /
+ *     流星 / 蝴蝶 / 云朵 / 音符 / 霓虹）。
  *
  * 显示规则（严格跟随当前歌词句）：
  *   - 只在 isPlaying 且当前歌词句（atMs <= position < 下一句 atMs）命中的那一刻显示；
@@ -87,7 +89,8 @@ public final class CyrLyricFxView extends View {
             0xFFE8F4FF, 0xFFBFD9FF, 0xFFDCEBFF, 0xFFFFFFFF
     };
     private static final int[] LIGHT_COLORS = {
-            0xFFFFF3C4, 0xFFFFE08A, 0xFFFFFFFF, 0xFFFFD27A
+            0xFFFFF6D8, 0xFFFFE08A, 0xFFFFB36B, 0xFFFF8E7C, 0xFFFF9AD8,
+            0xFFC7A0FF, 0xFF8FC7FF, 0xFF7FE6FF, 0xFF9CFFD2
     };
     private static final int[] NIGHT_COLORS = {
             0xFFFFFFFF, 0xFFBFD9FF, 0xFF9B7BFF, 0xFF7FE7FF
@@ -97,6 +100,15 @@ public final class CyrLyricFxView extends View {
     };
     private static final int[] THUNDER_COLORS = {
             0xFFD9D4FF, 0xFFFFFFFF, 0xFFB39DFF
+    };
+    private static final int[] BUTTERFLY_COLORS = {
+            0xFF6EC6FF, 0xFFFF8ADF, 0xFFFFD166, 0xFFB388FF, 0xFF7CFFCB, 0xFFFF9E80, 0xFF9BE7FF
+    };
+    private static final int[] MUSIC_COLORS = {
+            0xFFFF6EC7, 0xFFFF9E5A, 0xFFFFE066, 0xFF5CE08A, 0xFF4DD8FF, 0xFF6B8CFF, 0xFFB47CFF
+    };
+    private static final int[] NEON_COLORS = {
+            0xFFFF2BD6, 0xFF00F0FF, 0xFF9D4DFF, 0xFF39FF14, 0xFFFF6B00, 0xFF2B6BFF
     };
 
     private static final class P {
@@ -149,6 +161,20 @@ public final class CyrLyricFxView extends View {
     // 4.0.73：爱心 / 火焰的真实光晕与高光（Additive 径向渐变，替代手绘实心圆晕）
     private boolean softShadersReady;
     private Shader heartGlowPink, heartShine, fireGlow, fireCore;
+    // 4.0.74：自然光效（彩虹 SweepGradient 拱弧 / 极光渐变光幕 / 萤火虫真实光点）
+    private Shader rainbowSweep, auroraRibbon, auroraRibbon2, auroraHorizon;
+    private Shader[] spectralGlow, auroraDust;
+    private Shader fireflyGreen, fireflyWarm, fireflyCore;
+    private int rainbowGradW, rainbowGradH;
+    private float rainbowCx, rainbowCy, rainbowR;
+    // 4.0.75：真实月光（球面月盘/月海/月光束/薄云）与彩色体积光芒（色散光束/镜头眩光）
+    private Shader moonSkyGrad, moonHaloWide, moonHaloTight, moonDisc, moonMare, moonCloud, moonBeam;
+    private Shader moonDust, moonDustBright;
+    private Shader lightSunWarm, lightSunWhite, lightSunCyan, lightSunRose, lightSunViolet, lightBeamCore;
+    private Shader[] lightBeams, lightDust;
+    private Shader lightRingCyan, lightRingRose, lightRingWarm;
+    // 4.0.87：云朵 / 音符 / 霓虹
+    private Shader cloudPuff, cloudSkyGrad, neonGrad;
 
     // 4.0.70：同一时刻只命中优先级第一个特效；4.0.72 起每个特效持续 2.5 秒
     private static final long TRIGGER_INTERVAL_MS = 2500L;
@@ -571,6 +597,10 @@ public final class CyrLyricFxView extends View {
             flash = 1f;
             boltTimer = 0.55f;
         }
+        if (fx == CyrLyricFxKeywords.FX_METEOR) {
+            for (int i = 0; i < 3; i++) spawnMeteor(w, h);
+            shootTimer = 0.30f;
+        }
         invalidate();
     }
 
@@ -584,8 +614,8 @@ public final class CyrLyricFxView extends View {
             case CyrLyricFxKeywords.FX_FLOWER: return 42;
             case CyrLyricFxKeywords.FX_OCEAN: return 44;
             case CyrLyricFxKeywords.FX_BUBBLE: return 46;
-            case CyrLyricFxKeywords.FX_MOON: return 58;
-            case CyrLyricFxKeywords.FX_LIGHT: return 58;
+            case CyrLyricFxKeywords.FX_MOON: return 44;
+            case CyrLyricFxKeywords.FX_LIGHT: return 46;
             case CyrLyricFxKeywords.FX_NIGHT: return 86;
             case CyrLyricFxKeywords.FX_WIND: return 28;
             case CyrLyricFxKeywords.FX_THUNDER: return 12;
@@ -593,6 +623,14 @@ public final class CyrLyricFxView extends View {
             case CyrLyricFxKeywords.FX_FIREWORK: return 1;
             case CyrLyricFxKeywords.FX_CONFETTI: return 68;
             case CyrLyricFxKeywords.FX_LEAF: return 38;
+            case CyrLyricFxKeywords.FX_RAINBOW: return 36;
+            case CyrLyricFxKeywords.FX_AURORA: return 42;
+            case CyrLyricFxKeywords.FX_FIREFLY: return 40;
+            case CyrLyricFxKeywords.FX_METEOR: return 42;
+            case CyrLyricFxKeywords.FX_BUTTERFLY: return 16;
+            case CyrLyricFxKeywords.FX_CLOUD: return 14;
+            case CyrLyricFxKeywords.FX_MUSIC: return 22;
+            case CyrLyricFxKeywords.FX_NEON: return 26;
             default: return 0;
         }
     }
@@ -756,23 +794,29 @@ public final class CyrLyricFxView extends View {
                 break;
             }
             case CyrLyricFxKeywords.FX_MOON: {
+                // 4.0.75：月尘 / 银色微光，柔和闪烁而非硬边圆点
+                p.type = rnd.nextFloat() < 0.30f ? 1 : 0;
                 p.x = r(0, W);
-                p.y = scatter ? r(0, H) : r(0, H * 0.2f);
-                p.vx = r(-8, 8) * d; p.vy = r(6, 26) * d;
+                p.y = scatter ? r(0, H) : r(0, H * 0.25f);
+                p.vx = r(-7, 7) * d; p.vy = r(5, 22) * d;
                 p.sway = r(8, 22) * d; p.swayFreq = r(0.5f, 1.3f); p.phase = r(0, 6.28f);
-                p.size = r(1.2f, 3.5f) * d;
+                p.size = (p.type == 1 ? r(1.5f, 3.0f) : r(1.0f, 3.2f)) * d;
                 p.color = pick(MOON_COLORS);
+                p.alpha = r(0.55f, 1.0f);
                 p.maxLife = scatter ? r(2.5f, 7.0f) : 8f;
                 p.life = scatter ? r(0, p.maxLife * 0.45f) : 0f;
                 break;
             }
             case CyrLyricFxKeywords.FX_LIGHT: {
+                // 4.0.75：棱镜色散光尘（暖金/蜜桃/玫瑰/紫/蓝/青/薄荷）
+                p.type = rnd.nextInt(LIGHT_COLORS.length);
                 p.x = r(0, W);
                 p.y = scatter ? r(H * 0.05f, H * 0.92f) : r(0, H * 0.88f);
                 p.vx = r(-15, 15) * d; p.vy = -r(8, 38) * d;
                 p.sway = r(10, 32) * d; p.swayFreq = r(0.6f, 1.7f); p.phase = r(0, 6.28f);
-                p.size = r(1.4f, 4.8f) * d;
+                p.size = r(1.2f, 4.2f) * d;
                 p.color = pick(LIGHT_COLORS);
+                p.alpha = r(0.55f, 1.0f);
                 p.maxLife = scatter ? r(2.5f, 7.0f) : 8f;
                 p.life = scatter ? r(0, p.maxLife * 0.45f) : 0f;
                 break;
@@ -864,10 +908,174 @@ public final class CyrLyricFxView extends View {
                 p.life = scatter ? r(0, p.maxLife * 0.45f) : 0f;
                 break;
             }
+            case CyrLyricFxKeywords.FX_RAINBOW: {
+                // 彩虹：细碎七色光尘 / 露珠反光，柔和上升闪烁
+                p.type = rnd.nextInt(7);
+                p.x = r(0, W);
+                p.y = scatter ? r(0.10f * H, H * 0.96f) : r(0.25f * H, H);
+                p.vx = r(-12, 12) * d; p.vy = -r(10, 42) * d;
+                p.sway = r(14, 36) * d; p.swayFreq = r(0.6f, 1.8f); p.phase = r(0, 6.28f);
+                p.size = r(2.2f, 6.8f) * d;
+                p.alpha = r(0.55f, 1.0f);
+                p.maxLife = scatter ? r(2.6f, 6.5f) : 6.5f;
+                p.life = scatter ? r(0, p.maxLife * 0.6f) : 0f;
+                break;
+            }
+            case CyrLyricFxKeywords.FX_AURORA: {
+                // 极光：从光幕飘落的冷色星尘，缓慢下沉
+                p.type = rnd.nextInt(4);
+                p.x = r(0, W);
+                p.y = scatter ? r(-0.02f * H, H * 0.72f) : r(0, H * 0.35f);
+                p.vx = r(-22, 14) * d; p.vy = r(18, 56) * d;
+                p.sway = r(18, 48) * d; p.swayFreq = r(0.5f, 1.5f); p.phase = r(0, 6.28f);
+                p.size = r(1.5f, 4.6f) * d;
+                p.alpha = r(0.55f, 1.0f);
+                p.maxLife = scatter ? r(3.0f, 7.5f) : 8f;
+                p.life = scatter ? r(0, p.maxLife * 0.55f) : 0f;
+                break;
+            }
+            case CyrLyricFxKeywords.FX_FIREFLY: {
+                // 萤火：暖黄绿真实光点，缓慢游走、呼吸闪烁
+                p.type = rnd.nextFloat() < 0.38f ? 1 : 0;
+                p.x = r(0, W);
+                p.y = scatter ? r(0.18f * H, H * 0.97f) : r(0.45f * H, H);
+                p.vx = r(-14, 14) * d; p.vy = r(-16, 6) * d;
+                p.sway = r(18, 50) * d; p.swayFreq = r(0.5f, 1.5f); p.phase = r(0, 6.28f);
+                p.size = r(3.2f, 8.2f) * d;
+                p.alpha = r(0.62f, 1.0f);
+                p.maxLife = scatter ? r(3.2f, 7.2f) : 8f;
+                p.life = scatter ? r(0, p.maxLife * 0.6f) : 0f;
+                break;
+            }
+            case CyrLyricFxKeywords.FX_METEOR: {
+                if (scatter) {
+                    // 背景夜空星点
+                    p.type = 0;
+                    p.x = r(0, W); p.y = r(0, H * 0.86f);
+                    p.vx = r(-4, 4) * d; p.vy = r(-7, 3) * d;
+                    p.size = r(1.2f, 3.4f) * d;
+                    p.phase = r(0, 6.28f);
+                    p.color = pick(STAR_COLORS);
+                    p.alpha = r(0.42f, 0.95f);
+                    p.maxLife = r(2.0f, 5.0f);
+                    p.life = r(0, p.maxLife * 0.7f);
+                } else {
+                    // 流星尾迹余尘
+                    p.type = 2;
+                    p.x = r(0.18f * W, 1.05f * W);
+                    p.y = r(-0.02f * H, 0.62f * H);
+                    p.vx = r(-30, -8) * d; p.vy = r(18, 48) * d;
+                    p.sway = r(4, 12) * d; p.swayFreq = r(1.5f, 3.5f); p.phase = r(0, 6.28f);
+                    p.size = r(1.1f, 3.0f) * d;
+                    p.color = pick(STAR_COLORS);
+                    p.alpha = r(0.45f, 0.95f);
+                    p.maxLife = r(1.1f, 2.6f);
+                    p.life = 0f;
+                }
+                break;
+            }
+            case CyrLyricFxKeywords.FX_BUTTERFLY: {
+                // 蝴蝶：从下往上翩飞，翅膀扇动由 life 相位驱动
+                p.type = rnd.nextInt(BUTTERFLY_COLORS.length);
+                p.x = r(0.02f * W, 0.98f * W);
+                p.y = scatter ? r(0.24f * H, 0.98f * H) : H + 22f * d;
+                p.vx = r(-42, 42) * d;
+                p.vy = -r(42, 98) * d;
+                p.sway = r(34, 78) * d; p.swayFreq = r(1.2f, 2.6f); p.phase = r(0, 6.28f);
+                p.grav = r(-10, -2) * d;
+                p.size = r(8.5f, 18f) * d;
+                p.rot = r(-0.28f, 0.28f); p.vr = r(-0.45f, 0.45f);
+                p.color = pick(BUTTERFLY_COLORS);
+                p.alpha = r(0.78f, 1.0f);
+                p.maxLife = scatter ? r(4.0f, 8.5f) : 9.0f;
+                p.life = scatter ? r(0, p.maxLife * 0.45f) : 0f;
+                break;
+            }
+            case CyrLyricFxKeywords.FX_CLOUD: {
+                if (rnd.nextFloat() < 0.82f) {
+                    // 柔云团：大尺寸、慢速横移
+                    p.type = 0;
+                    p.x = scatter ? r(-0.08f * W, 1.05f * W) : -r(110, 190) * d;
+                    p.y = r(0.05f * H, 0.74f * H);
+                    p.vx = r(20, 46) * d; p.vy = r(-4, 4) * d;
+                    p.size = r(52, 112) * d;
+                    p.phase = r(0, 6.28f);
+                    p.alpha = r(0.55f, 0.95f);
+                    p.maxLife = scatter ? r(4.5f, 9.5f) : 10f;
+                    p.life = scatter ? r(0, p.maxLife * 0.5f) : 0f;
+                } else {
+                    // 云隙微光尘
+                    p.type = 1;
+                    p.x = r(0, W); p.y = r(0.05f * H, 0.80f * H);
+                    p.vx = r(-8, 8) * d; p.vy = r(-10, 6) * d;
+                    p.size = r(1.4f, 3.6f) * d;
+                    p.phase = r(0, 6.28f);
+                    p.color = 0xFFEAF4FF;
+                    p.alpha = r(0.45f, 0.9f);
+                    p.maxLife = r(2.0f, 4.6f);
+                    p.life = scatter ? r(0, p.maxLife * 0.6f) : 0f;
+                }
+                break;
+            }
+            case CyrLyricFxKeywords.FX_MUSIC: {
+                // 音符：0=八分音符 1=双联音符 2=四分音符；颜色索引存在 extra
+                p.type = rnd.nextInt(3);
+                int ci = rnd.nextInt(MUSIC_COLORS.length);
+                p.extra = ci;
+                p.color = MUSIC_COLORS[ci];
+                p.x = r(0.03f * W, 0.97f * W);
+                p.y = scatter ? r(0.12f * H, 0.96f * H) : H + 26f * d;
+                p.vx = r(-20, 20) * d; p.vy = -r(32, 74) * d;
+                p.sway = r(18, 46) * d; p.swayFreq = r(0.6f, 1.5f); p.phase = r(0, 6.28f);
+                p.size = r(9.5f, 20f) * d;
+                p.rot = r(-0.30f, 0.30f); p.vr = r(-0.38f, 0.38f);
+                p.alpha = r(0.72f, 1.0f);
+                p.maxLife = scatter ? r(4.2f, 8.5f) : 9.5f;
+                p.life = scatter ? r(0, p.maxLife * 0.5f) : 0f;
+                break;
+            }
+            case CyrLyricFxKeywords.FX_NEON: {
+                // 霓虹：0=光环 1=光条 2=霓虹三角；颜色索引存在 extra
+                p.type = rnd.nextInt(3);
+                int ci = rnd.nextInt(NEON_COLORS.length);
+                p.extra = ci;
+                p.color = NEON_COLORS[ci];
+                p.x = r(0.02f * W, 0.98f * W);
+                p.y = scatter ? r(0.10f * H, 0.96f * H) : H + 30f * d;
+                p.vx = r(-26, 26) * d; p.vy = -r(12, 40) * d;
+                p.sway = r(12, 30) * d; p.swayFreq = r(0.8f, 2.1f); p.phase = r(0, 6.28f);
+                p.size = r(15f, 44f) * d;
+                p.rot = r(0, 6.28f); p.vr = r(-0.45f, 0.45f);
+                p.alpha = r(0.72f, 1.0f);
+                p.maxLife = scatter ? r(2.6f, 5.8f) : 6.5f;
+                p.life = scatter ? r(0, p.maxLife * 0.55f) : 0f;
+                break;
+            }
             default:
                 p.on = false;
                 break;
         }
+    }
+
+    /** 4.0.87：流星本体（发光头部 + 渐细尾迹，由 drawParticle 程序化绘制）。 */
+    private void spawnMeteor(int w, int h) {
+        P p = nextParticle();
+        boolean rtl = rnd.nextFloat() < 0.74f;
+        float spd = r(640, 1020) * density;
+        float ang = r(0.46f, 0.66f);
+        p.type = 1;
+        p.vx = (rtl ? -1f : 1f) * (float) Math.cos(ang) * spd;
+        p.vy = (float) Math.sin(ang) * spd;
+        p.x = rtl ? r(0.34f * w, 1.14f * w) : r(-0.14f * w, 0.66f * w);
+        p.y = r(-0.20f * h, 0.36f * h);
+        p.size = r(3.6f, 6.6f) * density;
+        p.extra = r(180f, 330f) * density;
+        p.color = rnd.nextFloat() < 0.36f ? 0xFFBFE8FF
+                : (rnd.nextFloat() < 0.5f ? 0xFFFFF3D0 : 0xFFFFE0A8);
+        p.alpha = r(0.86f, 1.0f);
+        p.phase = r(0, 6.28f);
+        p.maxLife = r(0.85f, 1.38f);
+        p.life = 0f;
     }
 
     /** 4.0.72：真实镜头散光（anamorphic flare）光源，取代原来手绘四角星。 */
@@ -1020,6 +1228,35 @@ public final class CyrLyricFxView extends View {
             case CyrLyricFxKeywords.FX_LEAF:
                 emit(8f, dt, w, h);
                 break;
+            case CyrLyricFxKeywords.FX_RAINBOW:
+                emit(11f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_AURORA:
+                emit(13f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_FIREFLY:
+                emit(7f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_METEOR:
+                emit(7f, dt, w, h);
+                shootTimer -= dt;
+                if (shootTimer <= 0f) {
+                    spawnMeteor(w, h);
+                    shootTimer = 0.32f + rnd.nextFloat() * 0.30f;
+                }
+                break;
+            case CyrLyricFxKeywords.FX_BUTTERFLY:
+                emit(5.5f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_CLOUD:
+                emit(1.2f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_MUSIC:
+                emit(6f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_NEON:
+                emit(8.5f, dt, w, h);
+                break;
             default:
                 break;
         }
@@ -1059,6 +1296,46 @@ public final class CyrLyricFxView extends View {
         nightGrad = new LinearGradient(0f, 0f, 0f, h,
                 new int[]{0x330B1035, 0x150B1035, 0x00000000},
                 new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        // 4.0.87：云朵天空 / 霓虹夜色
+        cloudSkyGrad = new LinearGradient(0f, 0f, 0f, h,
+                new int[]{0x3D0B2450, 0x1C103A70, 0x00000000},
+                new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP);
+        neonGrad = new LinearGradient(0f, 0f, w, h,
+                new int[]{0x45120528, 0x162B0A52, 0x2E001520},
+                new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+        // 4.0.75：月光夜景渐变（右上深蓝夜空 → 左下透明）
+        moonSkyGrad = new LinearGradient(w, 0f, w * 0.25f, h,
+                new int[]{0x4A0A1330, 0x260A1330, 0x00000000},
+                new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP);
+        // 4.0.74：极光光幕渐变的纵向色带（在本地 0..1 坐标系，绘制时由 Canvas 缩放/平移）
+        auroraRibbon = new LinearGradient(0f, 0f, 0f, 1f,
+                new int[]{0x0019FF9E, 0xB048F5A0, 0x994DD0E1, 0x669B6BFF, 0x22A855F7, 0x00FFFFFF},
+                new float[]{0f, 0.14f, 0.40f, 0.64f, 0.86f, 1f}, Shader.TileMode.CLAMP);
+        auroraRibbon2 = new LinearGradient(0f, 0f, 0f, 1f,
+                new int[]{0x0014FFD0, 0x8A5CE1FF, 0x887CFFB2, 0x668A7CFF, 0x22D16BFF, 0x0019FF9E},
+                new float[]{0f, 0.14f, 0.38f, 0.62f, 0.86f, 1f}, Shader.TileMode.CLAMP);
+        auroraHorizon = new LinearGradient(0f, h * 0.52f, 0f, h,
+                new int[]{0x0019FF9E, 0x2246F0C8, 0x1A7C6BFF, 0x00000000},
+                new float[]{0f, 0.48f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        if (rainbowGradW != w || rainbowGradH != h) {
+            rainbowGradW = w;
+            rainbowGradH = h;
+            rainbowCx = w * 0.5f;
+            rainbowCy = h * 0.74f;
+            rainbowR = Math.min(w * 0.46f, h * 0.33f);
+            // 角度 0° 在 3 点钟方向、顺时针；拱弧 198°..342° 对应色带位置 0.55..0.95
+            int[] rc = new int[]{
+                    0x00FF4D6D, 0x00FF4D6D, 0xE0FF5A5A, 0xE8FF9A3C, 0xF0FFE45C,
+                    0xD84CE07A, 0xD04DD8FF, 0xD45B8CFF, 0xD49B6BFF, 0xC0E07CFF,
+                    0x00E07CFF, 0x00E07CFF
+            };
+            float[] rp = new float[]{
+                    0.50f, 0.545f, 0.562f, 0.605f, 0.648f,
+                    0.691f, 0.734f, 0.777f, 0.820f, 0.855f,
+                    0.878f, 1f
+            };
+            rainbowSweep = new SweepGradient(rainbowCx, rainbowCy, rc, rp);
+        }
     }
 
     private void drawBackdrop(Canvas c, int w, int h, float t) {
@@ -1089,36 +1366,118 @@ public final class CyrLyricFxView extends View {
             }
             case CyrLyricFxKeywords.FX_MOON: {
                 ensureGradients(w, h);
-                float cx = w * 0.82f, cy = h * 0.16f;
-                fill.setShader(moonGrad);
-                c.drawCircle(cx, cy, 118f * d, fill);
+                ensureSoftShaders();
+                float cx = w * 0.80f, cy = h * 0.17f;
+                float R = 46f * d;
+                // 夜空冷色调（深蓝紫渐变，正常混合轻压背景，像被月光照亮的夜）
+                fill.setXfermode(null);
+                fill.setShader(moonSkyGrad);
+                fill.setAlpha(255);
+                c.drawRect(0f, 0f, w, h, fill);
                 fill.setShader(null);
-                fill.setColor(0x30E8F4FF);
-                c.drawCircle(cx, cy, 34f * d, fill);
-                fill.setColor(0x14FFFFFF);
-                c.drawCircle(cx - 11f * d, cy - 8f * d, 8f * d, fill);
-                c.drawCircle(cx + 12f * d, cy + 7f * d, 6f * d, fill);
-                c.drawCircle(cx + 2f * d, cy + 16f * d, 4.5f * d, fill);
-                stroke.setStrokeWidth(1.4f * d);
-                stroke.setColor(0x3FE8F4FF);
-                c.drawCircle(cx, cy, 34f * d, stroke);
+                // 从月亮向左下方洒落的柔和月光束（径向渐变，Additive，无硬边）
+                fill.setXfermode(xferAdd);
+                float p1 = 0.82f + 0.18f * (float) Math.sin(t * 0.9f);
+                float p2 = 0.78f + 0.22f * (float) Math.sin(t * 0.7f + 1.4f);
+                c.save();
+                c.rotate(142f, cx, cy);
+                drawUnitGlow(c, moonBeam, cx + R * 5.4f, cy - R * 0.5f, R * 6.4f, R * 2.1f, 0.20f * p1);
+                drawUnitGlow(c, moonBeam, cx + R * 5.0f, cy + R * 0.75f, R * 5.6f, R * 1.45f, 0.16f * p2);
+                drawUnitGlow(c, moonBeam, cx + R * 4.2f, cy + R * 1.65f, R * 4.4f, R * 1.05f, 0.12f * p1);
+                c.restore();
+                // 月亮外圈大气光晕：广域冷蓝光 + 近月银白光
+                drawUnitGlow(c, moonHaloWide, cx, cy, R * 5.6f, R * 5.6f, 0.50f + 0.05f * p1);
+                drawUnitGlow(c, moonHaloTight, cx, cy, R * 2.55f, R * 2.55f, 0.60f + 0.06f * p2);
+                fill.setXfermode(null);
+                // 球面月盘：高光在左上，右下有明暗交界与暗缘
+                c.save();
+                c.translate(cx, cy);
+                c.scale(R, R);
+                path.reset();
+                path.addCircle(0f, 0f, 1f, Path.Direction.CW);
+                c.clipPath(path);
+                fill.setShader(moonDisc);
+                fill.setAlpha(252);
+                c.drawCircle(0f, 0f, 1f, fill);
+                fill.setShader(null);
+                // 月海/月陆暗斑（软边径向渐变，不画硬边圆）
+                drawMoonMare(c, moonMare, -0.23f, -0.27f, 0.34f, 0.25f, -18f, 0.82f);
+                drawMoonMare(c, moonMare, 0.25f, -0.10f, 0.28f, 0.23f, 22f, 0.70f);
+                drawMoonMare(c, moonMare, 0.03f, 0.30f, 0.27f, 0.19f, -8f, 0.62f);
+                drawMoonMare(c, moonMare, -0.36f, 0.28f, 0.17f, 0.13f, 32f, 0.50f);
+                drawMoonMare(c, moonMare, 0.38f, 0.30f, 0.13f, 0.10f, -25f, 0.42f);
+                c.restore();
+                fill.setAlpha(255);
+                // 薄云掠过月面：横向柔边亮云（正常混合，半透明）
+                fill.setXfermode(null);
+                float drift = (float) Math.sin(t * 0.33f) * R * 1.5f;
+                drawUnitGlow(c, moonCloud, cx - R * 0.55f + drift, cy + R * 0.14f, R * 5.6f, R * 0.76f, 0.40f);
+                drawUnitGlow(c, moonCloud, cx + R * 1.05f - drift * 0.7f, cy + R * 0.55f, R * 4.4f, R * 0.52f, 0.26f);
+                fill.setShader(null);
+                fill.setAlpha(255);
                 break;
             }
             case CyrLyricFxKeywords.FX_LIGHT: {
-                float ox = w * 0.5f, oy = -h * 0.10f, bottom = h * 1.12f;
-                for (int i = 0; i < 10; i++) {
-                    float u = (i - 4.5f) / 4.5f;
-                    float ex = ox + u * w * 0.72f;
-                    float wid = (14f + 20f * Math.abs(u)) * d;
-                    path.reset();
-                    path.moveTo(ox, oy);
-                    path.lineTo(ex - wid, bottom);
-                    path.lineTo(ex + wid, bottom);
-                    path.close();
-                    float a = 0.045f + 0.035f * (0.5f + 0.5f * (float) Math.sin(t * 1.7f + i * 1.3f));
-                    fill.setColor(withAlpha(0xFFFFF2B8, a));
-                    c.drawPath(path, fill);
+                ensureGradients(w, h);
+                ensureSoftShaders();
+                float ox = w * 0.5f, oy = h * 0.035f;
+                float len = h * 1.22f;
+                fill.setXfermode(xferAdd);
+                // 大气中的暖金/冷青薄雾：给整个画面一层真实散射的光感
+                drawUnitGlow(c, lightSunWarm, ox, oy + h * 0.05f, w * 0.90f, h * 0.42f, 0.34f);
+                drawUnitGlow(c, lightSunCyan, ox - w * 0.14f, oy + h * 0.08f, w * 0.62f, h * 0.30f, 0.22f);
+                drawUnitGlow(c, lightSunRose, ox + w * 0.14f, oy + h * 0.08f, w * 0.62f, h * 0.30f, 0.20f);
+                // 18 道棱镜色散体积光束：从顶部光源向下呈扇形展开（径向渐变，无硬边）
+                int n = 18;
+                for (int i = 0; i < n; i++) {
+                    float u = i / (float) (n - 1) * 2f - 1f;
+                    float ang = 90f + u * 68f + 1.35f * (float) Math.sin(t * 0.7f + i * 1.63f);
+                    float rad = (float) Math.toRadians(ang);
+                    float L = len * (0.96f + 0.07f * (float) Math.sin(i * 2.3f));
+                    float wd = (9f + 21f * Math.abs(u)) * d;
+                    int ci = Math.max(0, Math.min(lightBeams.length - 1,
+                            (int) ((u + 1f) * 0.5f * lightBeams.length)));
+                    float shimmer = 0.68f + 0.32f * (float) Math.sin(t * 1.75f + i * 1.27f
+                            + 0.55f * (float) Math.sin(t * 0.6f + i * 0.7f));
+                    float alpha = (0.30f + 0.16f * (1f - Math.abs(u))) * shimmer;
+                    c.save();
+                    c.rotate(ang, ox, oy);
+                    Shader bs = lightBeams[ci];
+                    drawUnitGlow(c, bs, ox + L * 0.5f, oy, L * 0.5f, wd, alpha);
+                    drawUnitGlow(c, bs, ox + L * 0.5f, oy, L * 0.5f, wd * 2.35f, alpha * 0.30f);
+                    c.restore();
                 }
+                // 中央几道更亮的暖白光柱（真实光柱中心能量最高）
+                for (int k = -2; k <= 2; k++) {
+                    float ang = 90f + k * 6.5f + 0.9f * (float) Math.sin(t * 0.9f + k * 1.9f);
+                    float L = len * (1.0f + 0.05f * (float) Math.sin(t * 1.3f + k));
+                    float wd = (7f + 3.5f * Math.abs(k)) * d;
+                    float a = (0.44f - 0.06f * Math.abs(k)) * (0.72f + 0.28f * (float) Math.sin(t * 1.6f + k * 1.4f));
+                    c.save();
+                    c.rotate(ang, ox, oy);
+                    drawUnitGlow(c, lightBeamCore, ox + L * 0.5f, oy, L * 0.5f, wd, a);
+                    drawUnitGlow(c, lightBeamCore, ox + L * 0.5f, oy, L * 0.5f, wd * 2.5f, a * 0.30f);
+                    c.restore();
+                }
+                // 光源色散光晕：冷青在左、玫瑰在右、紫在下，叠加出真实的彩色高光
+                drawUnitGlow(c, lightSunCyan, ox - w * 0.09f, oy + h * 0.006f, w * 0.34f, h * 0.15f, 0.48f);
+                drawUnitGlow(c, lightSunRose, ox + w * 0.09f, oy + h * 0.006f, w * 0.34f, h * 0.15f, 0.44f);
+                drawUnitGlow(c, lightSunViolet, ox, oy + h * 0.035f, w * 0.42f, h * 0.19f, 0.34f);
+                drawUnitGlow(c, lightSunWarm, ox, oy, w * 0.50f, h * 0.27f, 0.72f * (0.85f + 0.15f * (float) Math.sin(t * 2.1f)));
+                drawUnitGlow(c, lightSunWhite, ox, oy + 2f * d, w * 0.24f, h * 0.075f, 0.92f);
+                // 镜头眩光：沿对角线分布的柔和彩色光环与散景光斑（真实镜头特征）
+                float fl = 0.75f + 0.25f * (float) Math.sin(t * 1.2f);
+                float fx = ox + w * 0.19f, fy = oy + h * 0.40f;
+                drawUnitGlow(c, lightRingCyan, fx, fy, 36f * d, 36f * d, 0.58f * fl);
+                drawUnitGlow(c, lightSunCyan, fx, fy, 26f * d, 26f * d, 0.20f * fl);
+                fx = ox + w * 0.275f; fy = oy + h * 0.62f;
+                drawUnitGlow(c, lightRingRose, fx, fy, 22f * d, 22f * d, 0.46f * fl);
+                fx = ox + w * 0.34f; fy = oy + h * 0.80f;
+                drawUnitGlow(c, lightRingWarm, fx, fy, 44f * d, 44f * d, 0.34f * fl);
+                drawUnitGlow(c, lightSunViolet, fx - w * 0.10f, fy - h * 0.10f, 19f * d, 19f * d, 0.24f * fl);
+                fill.setXfermode(null);
+                fill.setShader(null);
+                fill.setAlpha(255);
                 break;
             }
             case CyrLyricFxKeywords.FX_DREAM: {
@@ -1163,12 +1522,174 @@ public final class CyrLyricFxView extends View {
                 }
                 break;
             }
+            case CyrLyricFxKeywords.FX_RAINBOW: {
+                ensureGradients(w, h);
+                float R = rainbowR * (0.985f + 0.015f * (float) Math.sin(t * 1.5f));
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setStrokeCap(Paint.Cap.ROUND);
+                stroke.setShader(rainbowSweep);
+                stroke.setXfermode(xferAdd);
+                // 主虹：宽柔光 + 中等色谱带 + 细亮芯，三层叠加模拟雨后水雾散射的真实彩虹
+                stroke.setStrokeWidth(68f * d);
+                stroke.setAlpha(74);
+                c.drawArc(rainbowCx - R, rainbowCy - R, rainbowCx + R, rainbowCy + R, 198f, 144f, false, stroke);
+                stroke.setStrokeWidth(34f * d);
+                stroke.setAlpha(176);
+                c.drawArc(rainbowCx - R, rainbowCy - R, rainbowCx + R, rainbowCy + R, 198f, 144f, false, stroke);
+                stroke.setStrokeWidth(11f * d);
+                stroke.setAlpha(110);
+                c.drawArc(rainbowCx - R, rainbowCy - R, rainbowCx + R, rainbowCy + R, 198f, 144f, false, stroke);
+                // 副虹（外侧半透明，半径略小，更淡）
+                float R2 = R * 0.84f;
+                stroke.setStrokeWidth(26f * d);
+                stroke.setAlpha(38);
+                c.drawArc(rainbowCx - R2, rainbowCy - R2, rainbowCx + R2, rainbowCy + R2, 200f, 140f, false, stroke);
+                stroke.setStrokeWidth(10f * d);
+                stroke.setAlpha(64);
+                c.drawArc(rainbowCx - R2, rainbowCy - R2, rainbowCx + R2, rainbowCy + R2, 200f, 140f, false, stroke);
+                stroke.setXfermode(null);
+                stroke.setShader(null);
+                stroke.setAlpha(255);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_AURORA: {
+                ensureGradients(w, h);
+                fill.setStyle(Paint.Style.FILL);
+                fill.setXfermode(xferAdd);
+                // 4 层连续渐变光幕，使用正弦边界 + 纵向色带渐变（绿→青→蓝紫→透明），非硬边图形
+                for (int b = 0; b < 4; b++) {
+                    float top = h * (0.015f + 0.055f * b) + (float) Math.sin(t * 0.55f + b * 1.7f) * h * 0.028f;
+                    float hh = h * (0.46f + 0.075f * (b % 2));
+                    float ph = b * 1.9f + t * 0.34f;
+                    float drift = (float) Math.sin(t * 0.24f + b * 1.3f) * w * 0.035f;
+                    path.reset();
+                    int segs = 20;
+                    for (int i = 0; i <= segs; i++) {
+                        float u = i / (float) segs;
+                        float x = -0.10f * w + 1.20f * w * u + drift;
+                        float yy = 0.10f + 0.095f * (float) Math.sin(i * 0.62f + ph * 2.1f)
+                                + 0.045f * (float) Math.sin(i * 1.45f + b * 1.3f + t * 0.2f)
+                                + 0.075f * u;
+                        if (i == 0) path.moveTo(x, yy); else path.lineTo(x, yy);
+                    }
+                    for (int i = segs; i >= 0; i--) {
+                        float u = i / (float) segs;
+                        float x = -0.10f * w + 1.20f * w * u + drift;
+                        float yy = 0.66f + 0.115f * (float) Math.sin(i * 0.48f - ph * 1.7f + 1.3f)
+                                + 0.055f * (float) Math.sin(i * 1.21f + b * 1.9f)
+                                + 0.11f * u;
+                        path.lineTo(x, yy);
+                    }
+                    path.close();
+                    c.save();
+                    c.translate(0f, top);
+                    c.scale(1f, hh);
+                    fill.setShader((b & 1) == 0 ? auroraRibbon : auroraRibbon2);
+                    float pulse = 0.78f + 0.22f * (float) Math.sin(t * 0.9f + b * 1.4f);
+                    fill.setAlpha((int) (255f * (0.22f + 0.05f * b) * pulse));
+                    c.drawPath(path, fill);
+                    c.restore();
+                }
+                fill.setShader(auroraHorizon);
+                fill.setAlpha(190);
+                c.drawRect(0f, h * 0.45f, w, h, fill);
+                fill.setShader(null);
+                fill.setXfermode(null);
+                fill.setAlpha(255);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_FIREFLY: {
+                // 森林夜色底光：只做柔和的径向环境光，不画硬边
+                ensureSoftShaders();
+                fill.setStyle(Paint.Style.FILL);
+                fill.setXfermode(xferAdd);
+                drawUnitGlow(c, fireflyWarm, w * 0.5f, h * 0.86f,
+                        w * 0.75f, h * 0.38f, 0.14f);
+                fill.setXfermode(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_METEOR: {
+                ensureGradients(w, h);
+                fill.setStyle(Paint.Style.FILL);
+                fill.setShader(nightGrad);
+                c.drawRect(0f, 0f, w, h, fill);
+                fill.setShader(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_BUTTERFLY: {
+                ensureGradients(w, h);
+                ensureSoftShaders();
+                fill.setStyle(Paint.Style.FILL);
+                fill.setXfermode(xferAdd);
+                drawUnitGlow(c, spectralGlow[3], w * 0.2f, h * 0.86f, w * 0.72f, h * 0.42f, 0.13f);
+                drawUnitGlow(c, spectralGlow[4], w * 0.84f, h * 0.30f, w * 0.62f, h * 0.36f, 0.11f);
+                fill.setXfermode(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_CLOUD: {
+                ensureGradients(w, h);
+                fill.setStyle(Paint.Style.FILL);
+                fill.setShader(cloudSkyGrad);
+                c.drawRect(0f, 0f, w, h, fill);
+                fill.setShader(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_MUSIC: {
+                ensureGradients(w, h);
+                ensureSoftShaders();
+                fill.setStyle(Paint.Style.FILL);
+                fill.setShader(dreamGrad);
+                fill.setAlpha(110);
+                c.drawRect(0f, 0f, w, h, fill);
+                fill.setShader(null);
+                fill.setAlpha(255);
+                // 五线谱流光丝带（随音乐缓慢起伏）
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setStrokeCap(Paint.Cap.ROUND);
+                float baseY = h * 0.64f;
+                float d2 = density;
+                for (int line = 0; line < 5; line++) {
+                    float off = (line - 2) * 13f * d2;
+                    path.reset();
+                    for (int i = 0; i <= 26; i++) {
+                        float u = i / 26f;
+                        float x = w * u;
+                        float env = (float) Math.sin(Math.PI * u);
+                        float y = baseY + off + env * (float) Math.sin(u * 9.5f - t * 1.6f + line * 0.55f) * 15f * d2;
+                        if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+                    }
+                    stroke.setStrokeWidth(1.25f * d2);
+                    stroke.setColor(line == 2 ? 0x33C4B4FF : 0x2A6BD8FF);
+                    c.drawPath(path, stroke);
+                }
+                break;
+            }
+            case CyrLyricFxKeywords.FX_NEON: {
+                ensureGradients(w, h);
+                ensureSoftShaders();
+                fill.setStyle(Paint.Style.FILL);
+                fill.setShader(neonGrad);
+                fill.setAlpha((int) (220f * (0.86f + 0.14f * (float) Math.sin(t * 6.0f))));
+                c.drawRect(0f, 0f, w, h, fill);
+                fill.setShader(null);
+                fill.setAlpha(255);
+                // 远处霓虹光晕 + 地平线光带
+                fill.setXfermode(xferAdd);
+                drawUnitGlow(c, spectralGlow[0], w * 0.16f, h * 0.80f, w * 0.62f, 44f * d, 0.26f);
+                drawUnitGlow(c, spectralGlow[4], w * 0.86f, h * 0.72f, w * 0.60f, 38f * d, 0.23f);
+                drawUnitGlow(c, spectralGlow[6], w * 0.50f, h * 0.86f, w * 0.78f, 30f * d, 0.16f);
+                fill.setXfermode(null);
+                break;
+            }
             default:
                 break;
         }
         fill.setShader(null);
         stroke.setShader(null);
+        fill.setXfermode(null);
+        stroke.setXfermode(null);
         fill.setAlpha(255);
+        stroke.setAlpha(255);
     }
 
     private void drawWave(Canvas c, int w, int h, float t, float baseFrac,
@@ -1413,27 +1934,40 @@ public final class CyrLyricFxView extends View {
                 break;
             }
             case CyrLyricFxKeywords.FX_MOON: {
-                float tw = 0.5f + 0.5f * (float) Math.sin(t * 1.6f + p.phase);
-                float a = (0.30f + 0.70f * tw) * fade;
-                fill.setColor(withAlpha(p.color, a * 0.13f));
-                c.drawCircle(p.x, p.y, p.size * 2.1f, fill);
-                fill.setColor(withAlpha(p.color, a));
-                c.drawCircle(p.x, p.y, p.size, fill);
-                if (p.size > 2.3f * d) {
-                    drawSparkle(c, p.x, p.y, p.size * 2.1f, p.phase, withAlpha(p.color, a * 0.85f));
+                ensureSoftShaders();
+                ensureStarShaders();
+                float tw = 0.52f + 0.48f * (float) Math.sin(t * 1.6f + p.phase);
+                float a = p.alpha * (0.25f + 0.75f * fade) * (0.45f + 0.55f * tw);
+                float sz = p.size * (0.86f + 0.22f * tw);
+                fill.setXfermode(xferAdd);
+                // 月尘：柔和银色冷光晕 + 小亮芯，少量带横向/纵向淡散光
+                drawUnitGlow(c, p.type == 1 ? moonDustBright : moonDust,
+                        p.x, p.y, sz * 5.0f, sz * 5.0f, a * 0.62f);
+                drawUnitGlow(c, starWhite, p.x, p.y, sz * 1.15f, sz * 1.15f, a * 0.82f);
+                if (p.type == 1) {
+                    drawUnitGlow(c, moonDustBright, p.x, p.y, sz * 3.2f, sz * 0.34f, a * 0.44f);
+                    drawUnitGlow(c, moonDustBright, p.x, p.y, sz * 0.34f, sz * 3.2f, a * 0.40f);
                 }
+                fill.setXfermode(null);
                 break;
             }
             case CyrLyricFxKeywords.FX_LIGHT: {
-                float tw = 0.5f + 0.5f * (float) Math.sin(t * 2.0f + p.phase);
-                float a = (0.35f + 0.65f * tw) * fade;
-                fill.setColor(withAlpha(p.color, a * 0.15f));
-                c.drawCircle(p.x, p.y, p.size * 2.3f, fill);
-                fill.setColor(withAlpha(p.color, a));
-                c.drawCircle(p.x, p.y, p.size, fill);
-                if (p.size > 3.0f * d) {
-                    drawSparkle(c, p.x, p.y, p.size * 2.2f, p.phase, withAlpha(p.color, a * 0.82f));
+                ensureSoftShaders();
+                ensureStarShaders();
+                float tw = 0.50f + 0.50f * (float) Math.sin(t * 2.0f + p.phase);
+                float a = p.alpha * (0.25f + 0.75f * fade) * (0.42f + 0.58f * tw);
+                float sz = p.size * (0.86f + 0.24f * tw);
+                int di = Math.max(0, Math.min(lightDust.length - 1, p.type % lightDust.length));
+                fill.setXfermode(xferAdd);
+                // 棱镜光尘：真实彩色的柔和散射光点 + 白色高光芯
+                drawUnitGlow(c, lightDust[di], p.x, p.y, sz * 5.2f, sz * 5.2f, a * 0.70f);
+                drawUnitGlow(c, spectralGlow[di % spectralGlow.length],
+                        p.x - p.vx * 0.06f, p.y - p.vy * 0.06f, sz * 3.0f, sz * 3.0f, a * 0.30f);
+                drawUnitGlow(c, starWhite, p.x, p.y, sz * 1.05f, sz * 1.05f, a * 0.88f);
+                if (p.size > 3.4f * d) {
+                    drawUnitGlow(c, starStreak, p.x, p.y, sz * 1.85f, sz * 0.22f, a * 0.46f);
                 }
+                fill.setXfermode(null);
                 break;
             }
             case CyrLyricFxKeywords.FX_NIGHT: {
@@ -1543,9 +2077,294 @@ public final class CyrLyricFxView extends View {
                 drawLeaf(c, p.x, p.y, p.size, p.rot, withAlpha(p.color, a));
                 break;
             }
+            case CyrLyricFxKeywords.FX_RAINBOW: {
+                ensureSoftShaders();
+                ensureStarShaders();
+                float tw = 0.55f + 0.45f * (float) Math.sin(t * 2.6f + p.phase);
+                float a = p.alpha * (0.25f + 0.75f * fade) * (0.55f + 0.45f * tw);
+                int idx = Math.max(0, Math.min(6, p.type));
+                float sz = p.size * (0.85f + 0.22f * tw);
+                fill.setXfermode(xferAdd);
+                drawUnitGlow(c, spectralGlow[idx], p.x, p.y, sz * 3.0f, sz * 3.0f, a * 0.70f);
+                drawUnitGlow(c, starWhite, p.x, p.y, sz * 0.72f, sz * 0.72f, a * 0.92f);
+                // 细小的彩色十字高光，强化露珠在彩虹光下的折射感
+                drawUnitGlow(c, spectralGlow[idx], p.x, p.y, sz * 2.6f, sz * 0.22f, a * 0.42f);
+                drawUnitGlow(c, spectralGlow[idx], p.x, p.y, sz * 0.22f, sz * 2.6f, a * 0.42f);
+                fill.setXfermode(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_AURORA: {
+                ensureSoftShaders();
+                float tw = 0.55f + 0.45f * (float) Math.sin(t * 1.9f + p.phase);
+                float a = p.alpha * (0.20f + 0.80f * fade) * (0.5f + 0.5f * tw);
+                int idx = Math.max(0, Math.min(3, p.type));
+                float sz = p.size * (0.85f + 0.25f * tw);
+                fill.setXfermode(xferAdd);
+                drawUnitGlow(c, auroraDust[idx], p.x, p.y, sz * 3.2f, sz * 3.2f, a * 0.78f);
+                drawUnitGlow(c, fireflyCore, p.x, p.y, sz * 0.62f, sz * 0.62f, a * 0.65f);
+                fill.setXfermode(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_FIREFLY: {
+                ensureSoftShaders();
+                float breath = 0.45f + 0.55f * (float) Math.sin(t * 2.4f + p.phase * 1.3f);
+                float a = p.alpha * (0.25f + 0.75f * fade) * (0.35f + 0.65f * breath);
+                float sz = p.size * (0.86f + 0.18f * breath);
+                fill.setXfermode(xferAdd);
+                Shader halo = p.type == 1 ? fireflyWarm : fireflyGreen;
+                // 余晖拖影（柔光而非硬线）
+                drawUnitGlow(c, halo, p.x - p.vx * 0.11f, p.y - p.vy * 0.11f,
+                        sz * 4.2f, sz * 4.2f, a * 0.28f);
+                drawUnitGlow(c, halo, p.x, p.y, sz * 5.6f, sz * 5.6f, a * 0.52f);
+                drawUnitGlow(c, fireflyCore, p.x, p.y, sz * 1.45f, sz * 1.45f, a * 0.95f);
+                fill.setXfermode(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_METEOR: {
+                ensureStarShaders();
+                if (p.type == 1) {
+                    // 流星：发光头部 + 渐细渐淡的尾迹 + 十字星芒
+                    float speed = (float) Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+                    if (speed > 0.01f) {
+                        float ux = p.vx / speed, uy = p.vy / speed;
+                        float len = p.extra * (0.35f + 0.65f * Math.min(1f, u * 1.7f));
+                        int segs = 6;
+                        stroke.setStyle(Paint.Style.STROKE);
+                        stroke.setStrokeCap(Paint.Cap.ROUND);
+                        for (int i = 0; i < segs; i++) {
+                            float f0 = i / (float) segs, f1 = (i + 1) / (float) segs;
+                            float x0 = p.x - ux * len * f0, y0 = p.y - uy * len * f0;
+                            float x1 = p.x - ux * len * f1, y1 = p.y - uy * len * f1;
+                            float aa = fade * p.alpha * (1f - f0) * (1f - f0) * 0.88f;
+                            stroke.setStrokeWidth(p.size * (1.02f - 0.74f * f0));
+                            stroke.setColor(withAlpha(p.color, aa));
+                            c.drawLine(x0, y0, x1, y1, stroke);
+                        }
+                    }
+                    fill.setStyle(Paint.Style.FILL);
+                    fill.setXfermode(xferAdd);
+                    boolean cool = colorIsCool(p.color);
+                    drawUnitGlow(c, cool ? starCoolGlow : starWarmGlow,
+                            p.x, p.y, p.size * 4.4f, p.size * 4.4f, fade * p.alpha * 0.78f);
+                    drawUnitGlow(c, starWhite, p.x, p.y, p.size * 1.45f, p.size * 1.45f, fade * p.alpha);
+                    fill.setXfermode(null);
+                    drawSparkle(c, p.x, p.y, p.size * 2.2f, 0.34f,
+                            withAlpha(0xFFFFFFFF, fade * p.alpha * 0.92f));
+                } else if (p.type == 0) {
+                    // 背景星点
+                    float tw = 0.48f + 0.52f * (float) Math.sin(t * 2.1f + p.phase);
+                    float a = p.alpha * (0.30f + 0.70f * tw) * fade;
+                    boolean cool = colorIsCool(p.color);
+                    fill.setXfermode(xferAdd);
+                    drawUnitGlow(c, cool ? starCoolGlow : starWarmGlow,
+                            p.x, p.y, p.size * 2.6f, p.size * 2.6f, a * 0.65f);
+                    drawUnitGlow(c, starWhite, p.x, p.y, p.size * 0.52f, p.size * 0.52f, a * 0.9f);
+                    fill.setXfermode(null);
+                } else {
+                    // 尾迹余尘
+                    float a = fade * p.alpha;
+                    fill.setXfermode(xferAdd);
+                    drawUnitGlow(c, starGlowFor(p.color), p.x, p.y,
+                            p.size * 3.2f, p.size * 3.2f, a * 0.70f);
+                    fill.setXfermode(null);
+                }
+                break;
+            }
+            case CyrLyricFxKeywords.FX_BUTTERFLY: {
+                float flap = 0.20f + 0.80f * Math.abs((float) Math.sin(p.life * 10.5f + p.phase));
+                float sz = p.size;
+                float a = fade * p.alpha;
+                int col = p.color;
+                // 柔和彩色光晕（Additive）
+                fill.setStyle(Paint.Style.FILL);
+                fill.setXfermode(xferAdd);
+                fill.setColor((col & 0x00FFFFFF) | 0x24000000);
+                c.drawCircle(p.x, p.y, sz * 1.25f, fill);
+                fill.setColor((col & 0x00FFFFFF) | 0x12000000);
+                c.drawCircle(p.x, p.y, sz * 1.9f, fill);
+                fill.setXfermode(null);
+                // 扇动的翅膀
+                c.save();
+                c.translate(p.x, p.y);
+                c.rotate((float) Math.toDegrees(p.rot));
+                c.scale(flap, 1f);
+                for (int side = -1; side <= 1; side += 2) {
+                    path.reset();
+                    path.moveTo(0f, 0.10f * sz);
+                    path.cubicTo(side * 0.34f * sz, -1.08f * sz, side * 1.22f * sz, -0.98f * sz, side * 1.02f * sz, -0.16f * sz);
+                    path.cubicTo(side * 0.90f * sz, 0.14f * sz, side * 0.40f * sz, 0.22f * sz, 0f, 0.10f * sz);
+                    path.close();
+                    fill.setColor(withAlpha(col, a * 0.88f));
+                    c.drawPath(path, fill);
+                    path.reset();
+                    path.moveTo(0f, 0.12f * sz);
+                    path.cubicTo(side * 0.52f * sz, 0.22f * sz, side * 0.88f * sz, 0.58f * sz, side * 0.58f * sz, 0.96f * sz);
+                    path.cubicTo(side * 0.34f * sz, 1.04f * sz, side * 0.10f * sz, 0.64f * sz, 0f, 0.12f * sz);
+                    path.close();
+                    fill.setColor(withAlpha(col, a * 0.70f));
+                    c.drawPath(path, fill);
+                    // 翅膀高光斑点与深色翅脉
+                    fill.setColor(withAlpha(0xFFFFFFFF, a * 0.62f));
+                    c.drawCircle(side * 0.70f * sz, -0.50f * sz, 0.115f * sz, fill);
+                    c.drawCircle(side * 0.44f * sz, 0.56f * sz, 0.068f * sz, fill);
+                    stroke.setStyle(Paint.Style.STROKE);
+                    stroke.setStrokeCap(Paint.Cap.ROUND);
+                    stroke.setStrokeWidth(0.05f * sz);
+                    stroke.setColor(withAlpha(0xFF2A1840, a * 0.45f));
+                    c.drawLine(0f, 0.02f * sz, side * 0.86f * sz, -0.48f * sz, stroke);
+                }
+                c.restore();
+                // 身体与触角（不随翅膀缩放）
+                c.save();
+                c.translate(p.x, p.y);
+                c.rotate((float) Math.toDegrees(p.rot));
+                fill.setStyle(Paint.Style.FILL);
+                fill.setColor(withAlpha(0xFF231433, a * 0.95f));
+                path.reset();
+                path.addOval(-0.10f * sz, -0.44f * sz, 0.10f * sz, 0.74f * sz, Path.Direction.CW);
+                c.drawPath(path, fill);
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setStrokeCap(Paint.Cap.ROUND);
+                stroke.setStrokeWidth(0.045f * sz);
+                stroke.setColor(withAlpha(0xFF231433, a * 0.85f));
+                c.drawLine(-0.03f * sz, -0.40f * sz, -0.26f * sz, -0.78f * sz, stroke);
+                c.drawLine(0.03f * sz, -0.40f * sz, 0.26f * sz, -0.78f * sz, stroke);
+                c.restore();
+                break;
+            }
+            case CyrLyricFxKeywords.FX_CLOUD: {
+                ensureSoftShaders();
+                if (p.type == 0) {
+                    // 柔云团：三枚重叠的软边云瓣 + 缓慢生灭
+                    float pulse = 0.92f + 0.08f * (float) Math.sin(t * 0.7f + p.phase);
+                    float sz = p.size * pulse;
+                    float a = fade * p.alpha;
+                    fill.setStyle(Paint.Style.FILL);
+                    fill.setXfermode(null);
+                    drawUnitGlow(c, cloudPuff, p.x, p.y, sz * 1.08f, sz * 0.72f, a * 0.40f);
+                    drawUnitGlow(c, cloudPuff, p.x - sz * 0.56f, p.y + sz * 0.12f, sz * 0.74f, sz * 0.54f, a * 0.32f);
+                    drawUnitGlow(c, cloudPuff, p.x + sz * 0.62f, p.y + sz * 0.10f, sz * 0.80f, sz * 0.56f, a * 0.34f);
+                    drawUnitGlow(c, cloudPuff, p.x + sz * 0.04f, p.y - sz * 0.16f, sz * 0.72f, sz * 0.48f, a * 0.30f);
+                } else {
+                    // 云隙微光
+                    ensureStarShaders();
+                    float tw = 0.5f + 0.5f * (float) Math.sin(t * 2.6f + p.phase);
+                    float a = fade * p.alpha * (0.4f + 0.6f * tw);
+                    fill.setXfermode(xferAdd);
+                    drawUnitGlow(c, starWhite, p.x, p.y, p.size * 2.8f, p.size * 2.8f, a * 0.8f);
+                    fill.setXfermode(null);
+                }
+                break;
+            }
+            case CyrLyricFxKeywords.FX_MUSIC: {
+                ensureSoftShaders();
+                int ci = ((int) p.extra) % MUSIC_COLORS.length;
+                if (ci < 0) ci = 0;
+                float a = fade * p.alpha;
+                fill.setStyle(Paint.Style.FILL);
+                fill.setXfermode(xferAdd);
+                drawUnitGlow(c, spectralGlow[ci], p.x, p.y,
+                        p.size * 2.5f, p.size * 2.5f, a * 0.52f);
+                fill.setXfermode(null);
+                drawNote(c, p.x, p.y, p.size, p.rot, withAlpha(MUSIC_COLORS[ci], a * 0.96f), p.type);
+                drawNote(c, p.x, p.y, p.size * 0.92f, p.rot, withAlpha(0xFFFFFFFF, a * 0.34f), p.type);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_NEON: {
+                ensureSoftShaders();
+                float a = fade * p.alpha;
+                float flick = 0.80f + 0.20f * (float) Math.sin(t * 23f + p.phase);
+                a *= flick;
+                float sz = p.size;
+                int col = p.color;
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setStrokeCap(Paint.Cap.ROUND);
+                stroke.setStrokeJoin(Paint.Join.ROUND);
+                stroke.setXfermode(xferAdd);
+                for (int pass = 0; pass < 3; pass++) {
+                    float wmul = pass == 0 ? 0.42f : (pass == 1 ? 0.17f : 0.055f);
+                    int cc = pass == 2 ? 0xFFFFFFFF : col;
+                    float aa = pass == 0 ? a * 0.26f : (pass == 1 ? a * 0.78f : a * 0.70f);
+                    stroke.setStrokeWidth(sz * wmul);
+                    stroke.setColor(withAlpha(cc, aa));
+                    c.save();
+                    c.translate(p.x, p.y);
+                    c.rotate((float) Math.toDegrees(p.rot));
+                    if (p.type == 0) {
+                        c.drawCircle(0f, 0f, sz * 0.5f, stroke);
+                    } else if (p.type == 1) {
+                        float stretch = 0.82f + 0.18f * (float) Math.sin(t * 3.0f + p.phase);
+                        c.drawLine(-sz * 0.5f * stretch, 0f, sz * 0.5f * stretch, 0f, stroke);
+                    } else {
+                        path.reset();
+                        path.moveTo(0f, -sz * 0.52f);
+                        path.lineTo(sz * 0.47f, sz * 0.36f);
+                        path.lineTo(-sz * 0.47f, sz * 0.36f);
+                        path.close();
+                        c.drawPath(path, stroke);
+                    }
+                    c.restore();
+                }
+                stroke.setXfermode(null);
+                fill.setStyle(Paint.Style.FILL);
+                fill.setXfermode(xferAdd);
+                int gi = ((int) p.extra) % spectralGlow.length;
+                if (gi < 0) gi = 0;
+                drawUnitGlow(c, spectralGlow[gi], p.x, p.y, sz * 1.9f, sz * 1.9f, a * 0.38f);
+                fill.setXfermode(null);
+                break;
+            }
             default:
                 break;
         }
+    }
+
+    /** 4.0.87：矢量音符（0=八分音符，1=双联音符，2=四分音符）。 */
+    private void drawNote(Canvas c, float x, float y, float sz, float rot, int argb, int type) {
+        c.save();
+        c.translate(x, y);
+        c.rotate((float) Math.toDegrees(rot));
+        fill.setStyle(Paint.Style.FILL);
+        fill.setXfermode(null);
+        fill.setShader(null);
+        fill.setColor(argb);
+        if (type == 1) {
+            drawNoteHead(c, -0.40f * sz, 0.52f * sz, 0.30f * sz, 0.225f * sz);
+            drawNoteHead(c, 0.34f * sz, 0.36f * sz, 0.30f * sz, 0.225f * sz);
+            c.drawRect(-0.165f * sz, -0.56f * sz, -0.082f * sz, 0.50f * sz, fill);
+            c.drawRect(0.555f * sz, -0.74f * sz, 0.638f * sz, 0.34f * sz, fill);
+            path.reset();
+            path.moveTo(-0.165f * sz, -0.60f * sz);
+            path.lineTo(0.638f * sz, -0.78f * sz);
+            path.lineTo(0.638f * sz, -0.60f * sz);
+            path.lineTo(-0.165f * sz, -0.42f * sz);
+            path.close();
+            c.drawPath(path, fill);
+        } else {
+            float hx = -0.12f * sz, hy = 0.54f * sz;
+            drawNoteHead(c, hx, hy, 0.31f * sz, 0.23f * sz);
+            float sx = hx + 0.255f * sz;
+            c.drawRect(sx, -0.58f * sz, sx + 0.082f * sz, hy - 0.02f * sz, fill);
+            if (type == 0) {
+                path.reset();
+                path.moveTo(sx + 0.082f * sz, -0.58f * sz);
+                path.cubicTo(sx + 0.48f * sz, -0.46f * sz, sx + 0.56f * sz, -0.14f * sz, sx + 0.34f * sz, 0.10f * sz);
+                path.cubicTo(sx + 0.42f * sz, -0.14f * sz, sx + 0.30f * sz, -0.34f * sz, sx + 0.082f * sz, -0.40f * sz);
+                path.close();
+                c.drawPath(path, fill);
+            }
+        }
+        c.restore();
+    }
+
+    private void drawNoteHead(Canvas c, float cx, float cy, float rx, float ry) {
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(-20f);
+        path.reset();
+        path.addOval(-rx, -ry, rx, ry, Path.Direction.CW);
+        c.drawPath(path, fill);
+        c.restore();
     }
 
     // ------------------------------------------------------------ 4.0.72 真实散光着色
@@ -1576,6 +2395,115 @@ public final class CyrLyricFxView extends View {
         fireCore = new RadialGradient(0f, 0f, 1f,
                 new int[]{0xFFFFFFFF, 0xF2FFF4C2, 0xA8FFC247, 0x38FF7A1A, 0x00FF3D00},
                 new float[]{0f, 0.24f, 0.52f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        // 4.0.87：柔云团（白蓝径向渐变，软边）
+        cloudPuff = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xD8F4F8FF, 0x93D6E8FF, 0x46EAF2FF, 0x00FFFFFF},
+                new float[]{0f, 0.30f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        // 4.0.74：七色光谱折射光斑（彩虹光尘）
+        int[] specCols = {
+                0xFFFF5A6E, 0xFFFF9A42, 0xFFFFE55C, 0xFF5CE08A,
+                0xFF55D8FF, 0xFF5B8CFF, 0xFFB47CFF
+        };
+        spectralGlow = new Shader[specCols.length];
+        for (int i = 0; i < specCols.length; i++) {
+            int c = specCols[i];
+            spectralGlow[i] = new RadialGradient(0f, 0f, 1f,
+                    new int[]{(c & 0x00FFFFFF) | 0xCC000000, (c & 0x00FFFFFF) | 0x66000000,
+                            (c & 0x00FFFFFF) | 0x18000000, 0x00000000},
+                    new float[]{0f, 0.30f, 0.70f, 1f}, Shader.TileMode.CLAMP);
+        }
+        // 极光冷色星尘（绿 / 青 / 蓝 / 紫）
+        int[] auroraCols = {0xFF4CFFB0, 0xFF4DD8E6, 0xFF5B9CFF, 0xFFB07CFF};
+        auroraDust = new Shader[auroraCols.length];
+        for (int i = 0; i < auroraCols.length; i++) {
+            int c = auroraCols[i];
+            auroraDust[i] = new RadialGradient(0f, 0f, 1f,
+                    new int[]{(c & 0x00FFFFFF) | 0xD8000000, (c & 0x00FFFFFF) | 0x66000000,
+                            (c & 0x00FFFFFF) | 0x12000000, 0x00000000},
+                    new float[]{0f, 0.30f, 0.70f, 1f}, Shader.TileMode.CLAMP);
+        }
+        // 萤火虫真实光点：暖黄 / 黄绿 / 白亮芯
+        fireflyWarm = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xE6FFF6B0, 0x99FFE36A, 0x44FFC83D, 0x14FFB020, 0x00FFB020},
+                new float[]{0f, 0.16f, 0.40f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        fireflyGreen = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xE6EAFFB8, 0x99C8FF6A, 0x4478F04A, 0x1450D830, 0x0050D830},
+                new float[]{0f, 0.16f, 0.42f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        fireflyCore = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xFFFFFFFF, 0xF2FFFFE0, 0xAAFFF29A, 0x30FFE66A, 0x00FFE66A},
+                new float[]{0f, 0.22f, 0.52f, 0.80f, 1f}, Shader.TileMode.CLAMP);
+        // 4.0.75：真实月光着色器
+        moonHaloWide = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x66A9D1FF, 0x3386B7F2, 0x144E79C8, 0x001F3F8A},
+                new float[]{0f, 0.36f, 0.70f, 1f}, Shader.TileMode.CLAMP);
+        moonHaloTight = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xB8E2F0FF, 0x66BEDCFF, 0x1F8FB8F0, 0x0080A8E0},
+                new float[]{0f, 0.30f, 0.68f, 1f}, Shader.TileMode.CLAMP);
+        moonBeam = new RadialGradient(-0.92f, 0f, 2.05f,
+                new int[]{0x52D6ECFF, 0x3399C8FF, 0x145E92E0, 0x00325CA8, 0x00204080},
+                new float[]{0f, 0.16f, 0.46f, 0.76f, 1f}, Shader.TileMode.CLAMP);
+        moonCloud = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x00EAF4FF, 0x3CEAF4FF, 0x70E4F0FF, 0x3CEAF4FF, 0x00EAF4FF},
+                new float[]{0f, 0.22f, 0.50f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        moonDust = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xD8E4F3FF, 0x66BEDCFF, 0x1A8FB8F0, 0x0080A8E0},
+                new float[]{0f, 0.26f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        moonDustBright = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xF2FFFFFF, 0x99E8F4FF, 0x26B7D6FF, 0x00B7D6FF},
+                new float[]{0f, 0.20f, 0.58f, 1f}, Shader.TileMode.CLAMP);
+        // 月盘采用真实球面受光渐变（高光在左上，右下明暗交界 + 暗缘）
+        moonDisc = new RadialGradient(-0.34f, -0.38f, 1.55f,
+                new int[]{0xFFFFFFFF, 0xFFF7FAFF, 0xFFDCE7FB, 0xFFBACAE8,
+                        0xFF8FA5CA, 0xFF6A82AB, 0xFF485B80},
+                new float[]{0f, 0.28f, 0.52f, 0.72f, 0.86f, 0.95f, 1f}, Shader.TileMode.CLAMP);
+        moonMare = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x80253657, 0x55253657, 0x20253657, 0x00253657},
+                new float[]{0f, 0.36f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        // 4.0.75：光芒着色器 —— 8 色棱镜光束（白热芯 → 光谱色 → 透明）
+        int[] beamHues = {
+                0xFFB58CFF, 0xFF7FA8FF, 0xFF6FE6FF, 0xFF86F5C4,
+                0xFFFFE08A, 0xFFFFB36B, 0xFFFF8E7C, 0xFFFF8AD0
+        };
+        lightBeams = new Shader[beamHues.length];
+        lightDust = new Shader[beamHues.length];
+        for (int i = 0; i < beamHues.length; i++) {
+            int rgb = beamHues[i] & 0x00FFFFFF;
+            lightBeams[i] = new RadialGradient(-0.92f, 0f, 2.05f,
+                    new int[]{0xFFFFFFFF, (rgb | 0xD8000000), (rgb | 0xA0000000),
+                            (rgb | 0x60000000), (rgb | 0x24000000), (rgb & 0x00FFFFFF)},
+                    new float[]{0f, 0.10f, 0.32f, 0.55f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+            lightDust[i] = new RadialGradient(0f, 0f, 1f,
+                    new int[]{(rgb | 0xE6000000), (rgb | 0x88000000), (rgb | 0x26000000),
+                            (rgb & 0x00FFFFFF)},
+                    new float[]{0f, 0.28f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        }
+        lightBeamCore = new RadialGradient(-0.92f, 0f, 2.05f,
+                new int[]{0xFFFFFFFF, 0xF2FFF6D8, 0xB8FFE3A0, 0x4DFFCB6B, 0x12FFB84D, 0x00FFB84D},
+                new float[]{0f, 0.10f, 0.32f, 0.55f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        lightSunWarm = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xCCFFF6D8, 0x88FFD98A, 0x33FFB84D, 0x00FF9E2E},
+                new float[]{0f, 0.28f, 0.62f, 1f}, Shader.TileMode.CLAMP);
+        lightSunWhite = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xFFFFFFFF, 0xE6FFFFFF, 0x66FFFAE0, 0x00FFF0C0},
+                new float[]{0f, 0.18f, 0.50f, 1f}, Shader.TileMode.CLAMP);
+        lightSunCyan = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x66B8F4FF, 0x3390E0FF, 0x1080C8FF, 0x0080C8FF},
+                new float[]{0f, 0.30f, 0.70f, 1f}, Shader.TileMode.CLAMP);
+        lightSunRose = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x66FFC0E8, 0x33FF9AD8, 0x10FF7AC8, 0x00FF7AC8},
+                new float[]{0f, 0.30f, 0.70f, 1f}, Shader.TileMode.CLAMP);
+        lightSunViolet = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x66C8B0FF, 0x33A98CFF, 0x108A6BFF, 0x008A6BFF},
+                new float[]{0f, 0.30f, 0.70f, 1f}, Shader.TileMode.CLAMP);
+        lightRingCyan = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x00B8F4FF, 0x00B8F4FF, 0x55B8F4FF, 0x10B8F4FF, 0x00B8F4FF},
+                new float[]{0f, 0.70f, 0.84f, 0.92f, 1f}, Shader.TileMode.CLAMP);
+        lightRingRose = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x00FFB0E0, 0x00FFB0E0, 0x4DFFB0E0, 0x10FFB0E0, 0x00FFB0E0},
+                new float[]{0f, 0.70f, 0.84f, 0.92f, 1f}, Shader.TileMode.CLAMP);
+        lightRingWarm = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x00FFE0A0, 0x00FFE0A0, 0x3CFFE0A0, 0x0CFFE0A0, 0x00FFE0A0},
+                new float[]{0f, 0.70f, 0.84f, 0.92f, 1f}, Shader.TileMode.CLAMP);
     }
 
     private void ensureStarShaders() {
@@ -1614,6 +2542,22 @@ public final class CyrLyricFxView extends View {
         fill.setShader(shader);
         fill.setColor(0xFFFFFFFF);
         fill.setAlpha((int) (Math.min(1f, alpha) * 255f + 0.5f));
+        c.drawCircle(0f, 0f, 1f, fill);
+        c.restore();
+        fill.setShader(null);
+        fill.setAlpha(255);
+    }
+
+    /** 月海暗斑：在单位月盘坐标系内绘制软边暗斑（裁剪在 drawBackdrop 中完成）。 */
+    private void drawMoonMare(Canvas c, Shader mare, float ux, float uy,
+                              float rx, float ry, float rotDeg, float alpha) {
+        c.save();
+        c.translate(ux, uy);
+        c.rotate(rotDeg);
+        c.scale(Math.max(0.001f, rx), Math.max(0.001f, ry));
+        fill.setShader(mare);
+        fill.setColor(0xFFFFFFFF);
+        fill.setAlpha((int) (alpha * 255f + 0.5f));
         c.drawCircle(0f, 0f, 1f, fill);
         c.restore();
         fill.setShader(null);

@@ -31,7 +31,19 @@ public final class CyrLiquidGlass {
     }
 
     public static void install(final Activity activity) {
-        if (activity == null || !CyrGlassPrefs.isLiquid(activity)) return;
+        if (activity == null) return;
+        // 4.0.88：CYR 主界面按设置分支——新界面走 Glasmio，关闭后回到 4.0.86 旧版液态玻璃界面
+        if (isMainActivity(activity) && CyrGlasmioUi.useGlasmio(activity)) {
+            CyrGlasmioUi.apply(activity);
+            final View content = activity.findViewById(android.R.id.content);
+            if (content != null) {
+                content.postDelayed(new Runnable() {
+                    @Override public void run() { CyrGlasmioUi.apply(activity); }
+                }, 180L);
+            }
+            return;
+        }
+        if (!CyrGlassPrefs.isLiquid(activity)) return;
         final View content = activity.findViewById(android.R.id.content);
         if (content == null) return;
         // 只等第一帧布局，不再固定延迟 220ms。背景抓取缓存后立即套用。

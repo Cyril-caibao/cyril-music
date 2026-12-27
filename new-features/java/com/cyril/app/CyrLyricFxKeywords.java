@@ -26,6 +26,15 @@ public final class CyrLyricFxKeywords {
     public static final int FX_CONFETTI = 15;
     public static final int FX_LEAF = 16;
     public static final int FX_BUBBLE = 17;
+    public static final int FX_RAINBOW = 18;
+    public static final int FX_AURORA = 19;
+    public static final int FX_FIREFLY = 20;
+    // 4.0.87 新增
+    public static final int FX_METEOR = 21;
+    public static final int FX_BUTTERFLY = 22;
+    public static final int FX_CLOUD = 23;
+    public static final int FX_MUSIC = 24;
+    public static final int FX_NEON = 25;
 
     public static final class Trigger {
         public final int fx;
@@ -42,15 +51,38 @@ public final class CyrLyricFxKeywords {
     }
 
     private static final Trigger[] TRIGGERS = new Trigger[]{
+            new Trigger(FX_METEOR, "流星", "流星 / 流星雨 / 划过夜空 / meteor / shooting star",
+                    "meteor", "meteors", "meteorite", "comet", "comets", "shooting star", "shooting stars",
+                    "falling star", "falling stars",
+                    "流星", "流星雨", "流星划", "流星雨夜", "陨石", "陨星", "天外飞星"),
+            new Trigger(FX_BUTTERFLY, "蝴蝶", "蝴蝶 / 蝶 / 彩蝶 / butterfly",
+                    "butterfly", "butterflies", "butterflys", "moth", "moths",
+                    "蝴蝶", "蝶", "彩蝶", "蝶舞", "蝶影", "蝶翼", "蝶恋", "粉蝶", "凤蝶", "化蝶", "蝴蝶飞"),
+            new Trigger(FX_CLOUD, "云朵", "云 / 白云 / 云朵 / 云端 / cloud",
+                    "cloud", "clouds", "cloudy", "cloudless", "cloudscape", "overcast",
+                    "云", "白云", "云朵", "云端", "云层", "云彩", "云雾", "云霞", "浮云", "流云", "乌云",
+                    "云海", "云儿", "云中", "云间", "云上", "云淡风轻", "云卷云舒"),
+            new Trigger(FX_MUSIC, "音符", "旋律 / 音符 / 琴声 / 歌声 / melody / piano",
+                    "music", "musical", "melody", "melodies", "tune", "tunes", "rhythm", "rhythms",
+                    "song", "songs", "sing", "sings", "singing", "singer", "piano", "violin", "guitar",
+                    "symphony", "lullaby", "humming", "orchestra", "chord", "chords", "note", "notes",
+                    "旋律", "音符", "乐符", "琴声", "琴音", "琴键", "钢琴", "吉他", "小提琴", "大提琴",
+                    "管弦", "演奏", "弹奏", "奏响", "歌唱", "歌声", "歌曲", "歌谣", "哼唱", "唱歌", "合唱",
+                    "独唱", "对唱", "乐章", "乐曲", "乐谱", "节拍", "拍子", "鼓点", "口哨", "笛声", "箫声"),
+            new Trigger(FX_NEON, "霓虹", "霓虹 / 霓虹灯 / 赛博 / 激光 / neon / cyber",
+                    "neon", "cyber", "cyberpunk", "laser", "lasers", "glitch", "synthwave", "vaporwave",
+                    "hologram", "holograms", "holographic", "rave",
+                    "霓虹", "霓虹灯", "霓虹色", "霓虹光", "赛博", "赛博朋克", "激光", "镭射", "电子光",
+                    "全息", "故障美", "迪斯科灯", "酒吧灯"),
             new Trigger(FX_FIREWORK, "烟花", "烟花 / 烟火 / 焰火 / firework / fireworks",
                     "firework", "fireworks", "firecracker", "firecrackers",
                     "烟花", "烟火", "焰火", "花火", "爆竹", "鞭炮", "礼花", "礼炮"),
             new Trigger(FX_STAR, "星光", "星 / 星星 / 星光 / star / starry / sparkle",
                     "star", "stars", "starry", "starlight", "stardust", "constellation",
                     "sparkle", "sparkles", "sparkling", "twinkle", "twinkles", "twinkling",
-                    "glitter", "glittering", "meteor", "meteors", "comet", "comets",
+                    "glitter", "glittering",
                     "星", "星星", "星光", "星辰", "星空", "星河", "星海", "星辉", "星芒", "星愿", "星语", "星梦",
-                    "繁星", "流星", "小星星", "满天星", "一闪一闪", "闪烁", "闪耀", "璀璨"),
+                    "繁星", "小星星", "满天星", "一闪一闪", "闪烁", "闪耀", "璀璨"),
             new Trigger(FX_THUNDER, "雷电", "雷 / 雷电 / 闪电 / thunder / lightning",
                     "thunder", "thunderstorm", "thunderbolt", "lightning", "storm", "storms", "stormy",
                     "雷", "雷电", "雷声", "雷鸣", "雷雨", "打雷", "雷霆", "闪电", "电闪", "风暴", "霹雳"),
@@ -116,7 +148,16 @@ public final class CyrLyricFxKeywords {
             new Trigger(FX_LEAF, "落叶", "秋 / 秋天 / 落叶 / autumn / leaf / leaves",
                     "autumn", "leaf", "leaves", "maple",
                     "秋", "秋天", "落叶", "枫叶", "枫", "红叶", "秋叶", "枯叶", "飘叶", "梧桐", "银杏",
-                    "秋意", "秋色", "金秋")
+                    "秋意", "秋色", "金秋"),
+            new Trigger(FX_RAINBOW, "彩虹", "彩虹 / 虹 / 七彩 / rainbow",
+                    "rainbow", "rainbows", "rainbow-colored", "prism",
+                    "彩虹", "虹", "七彩", "虹桥", "虹光", "彩虹桥", "雨后彩虹", "彩练"),
+            new Trigger(FX_AURORA, "极光", "极光 / 北极光 / aurora / northern lights",
+                    "aurora", "auroras", "northern lights", "polar lights", "aurora borealis",
+                    "极光", "北极光", "极夜之光", "欧若拉", "极光之夜", "极光舞"),
+            new Trigger(FX_FIREFLY, "萤火", "萤火 / 萤火虫 / 流萤 / firefly / fireflies",
+                    "firefly", "fireflies", "fireflys", "glowworm", "glowworms",
+                    "萤火", "萤火虫", "流萤", "萤光", "萤火微光", "萤火点点", "提灯萤火")
     };
 
     private CyrLyricFxKeywords() { }
@@ -133,6 +174,8 @@ public final class CyrLyricFxKeywords {
         int bestPos = Integer.MAX_VALUE;
         int bestLen = -1;
         int bestFx = FX_NONE;
+        int newPos = Integer.MAX_VALUE;
+        int newFx = FX_NONE;
         for (Trigger t : TRIGGERS) {
             for (String kw : t.words) {
                 int pos = matchIndex(lower, kw);
@@ -143,9 +186,25 @@ public final class CyrLyricFxKeywords {
                     bestLen = len;
                     bestFx = t.fx;
                 }
+                // 4.0.74：彩虹/极光/萤火虫是明确意象词，不应被句首「雨/光/风」等通用单字抢先压掉
+                // （例如「雨后看见彩虹」「阳光总在风雨后，请相信有彩虹」应命中彩虹而非雨/光）
+                if (isExplicitImagery(t.fx) && pos < newPos) {
+                    newPos = pos;
+                    newFx = t.fx;
+                }
             }
         }
+        if (newFx != FX_NONE && (bestFx == FX_RAIN || bestFx == FX_LIGHT || bestFx == FX_WIND)) {
+            return newFx;
+        }
         return bestFx;
+    }
+
+    /** 4.0.74 / 4.0.87：明确意象词，不被句首通用单字（雨/光/风）抢先压掉。 */
+    private static boolean isExplicitImagery(int fx) {
+        return fx == FX_RAINBOW || fx == FX_AURORA || fx == FX_FIREFLY
+                || fx == FX_METEOR || fx == FX_BUTTERFLY || fx == FX_CLOUD
+                || fx == FX_MUSIC || fx == FX_NEON;
     }
 
     /** 触发词在歌词中的起始下标；英文要求词边界，中文直接子串。 */

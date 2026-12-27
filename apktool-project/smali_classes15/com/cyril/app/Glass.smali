@@ -228,9 +228,13 @@
 .end method
 
 .method public static pane(Landroid/content/Context;FI)Landroid/graphics/drawable/Drawable;
-    .locals 1
+    .locals 2
 
-    .line 24
+    invoke-static {p0}, Lcom/cyril/app/CyrGlasmioUi;->useGlasmio(Landroid/content/Context;)Z
+    move-result v0
+
+    if-nez v0, :cond_new
+
     new-instance v0, Lcom/cyril/app/GlassDrawable;
 
     invoke-static {p0, p1}, Lcom/cyril/app/Glass;->dp(Landroid/content/Context;F)F
@@ -250,17 +254,27 @@
     invoke-direct {v0, p1, p2, p0}, Lcom/cyril/app/GlassDrawable;-><init>(FIF)V
 
     return-object v0
+
+    :cond_new
+    invoke-static {p0, p1, p2}, Lcom/cyril/app/CyrGlasmioUi;->pane(Landroid/content/Context;FI)Landroid/graphics/drawable/Drawable;
+
+    move-result-object v0
+
+    return-object v0
 .end method
 
 .method public static pane(Landroid/view/View;FI)Landroid/graphics/drawable/Drawable;
     .locals 2
 
-    .line 29
+    invoke-static {p0}, Lcom/cyril/app/CyrGlasmioUi;->useGlasmio(Landroid/view/View;)Z
+    move-result v0
+
+    if-nez v0, :cond_new
+
     invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 30
     new-instance v1, Lcom/cyril/app/GlassDrawable;
 
     invoke-static {v0, p1}, Lcom/cyril/app/Glass;->dp(Landroid/content/Context;F)F
@@ -280,6 +294,13 @@
     invoke-direct {v1, p1, p2, v0, p0}, Lcom/cyril/app/GlassDrawable;-><init>(FIFLandroid/view/View;)V
 
     return-object v1
+
+    :cond_new
+    invoke-static {p0, p1, p2}, Lcom/cyril/app/CyrGlasmioUi;->pane(Landroid/view/View;FI)Landroid/graphics/drawable/Drawable;
+
+    move-result-object v0
+
+    return-object v0
 .end method
 
 .method public static pressable(Landroid/content/Context;FI)Landroid/graphics/drawable/Drawable;
@@ -298,12 +319,15 @@
 .method public static pressable(Landroid/content/Context;FILandroid/view/View;)Landroid/graphics/drawable/Drawable;
     .locals 6
 
-    .line 39
+    invoke-static {p0}, Lcom/cyril/app/CyrGlasmioUi;->useGlasmio(Landroid/content/Context;)Z
+    move-result v0
+
+    if-nez v0, :cond_new
+
     new-instance v0, Landroid/graphics/drawable/StateListDrawable;
 
     invoke-direct {v0}, Landroid/graphics/drawable/StateListDrawable;-><init>()V
 
-    .line 40
     const v1, 0x10100a7
 
     filled-new-array {v1}, [I
@@ -312,7 +336,6 @@
 
     new-instance v2, Lcom/cyril/app/GlassDrawable;
 
-    .line 41
     invoke-static {p0, p1}, Lcom/cyril/app/Glass;->dp(Landroid/content/Context;F)F
 
     move-result v3
@@ -325,10 +348,8 @@
 
     invoke-direct {v2, v3, v4, v5, p3}, Lcom/cyril/app/GlassDrawable;-><init>(FIFLandroid/view/View;)V
 
-    .line 40
     invoke-virtual {v0, v1, v2}, Landroid/graphics/drawable/StateListDrawable;->addState([ILandroid/graphics/drawable/Drawable;)V
 
-    .line 42
     const/4 v1, 0x0
 
     new-array v1, v1, [I
@@ -347,7 +368,13 @@
 
     invoke-virtual {v0, v1, v2}, Landroid/graphics/drawable/StateListDrawable;->addState([ILandroid/graphics/drawable/Drawable;)V
 
-    .line 43
+    return-object v0
+
+    :cond_new
+    invoke-static {p0, p1, p2, p3}, Lcom/cyril/app/CyrGlasmioUi;->pressable(Landroid/content/Context;FILandroid/view/View;)Landroid/graphics/drawable/Drawable;
+
+    move-result-object v0
+
     return-object v0
 .end method
 

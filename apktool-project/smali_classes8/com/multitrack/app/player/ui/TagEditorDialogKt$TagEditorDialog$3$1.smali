@@ -4645,6 +4645,65 @@
 
     invoke-static/range {v57 .. v69}, Landroidx/compose/material3/ButtonKt;->TextButton(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLandroidx/compose/ui/graphics/Shape;Landroidx/compose/material3/ButtonColors;Landroidx/compose/material3/ButtonElevation;Landroidx/compose/foundation/BorderStroke;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 
+    # 4.0.74：标签页导出 LRC 按钮（排在取消按钮之后、保存按钮之前；v58..v62 此时仍为 0 = null）
+    move-object/from16 v57, p0
+
+    invoke-static/range {v57 .. v62}, Lcom/cyril/app/CyrLrcExportClick;->make(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/jvm/functions/Function0;
+
+    move-result-object v57
+
+    const/16 v58, 0x0
+
+    const/16 v59, 0x0
+
+    const/16 v60, 0x0
+
+    const/16 v61, 0x0
+
+    const/16 v62, 0x0
+
+    const/16 v63, 0x0
+
+    const/16 v64, 0x0
+
+    const/16 v65, 0x0
+
+    sget-object v66, Lcom/cyril/app/CyrLrcExportLabel;->INSTANCE:Lcom/cyril/app/CyrLrcExportLabel;
+
+    check-cast v66, Lkotlin/jvm/functions/Function3;
+
+    move-object/from16 v67, v9
+
+    const/high16 v68, 0x30000000
+
+    const/16 v69, 0x1fe
+
+    invoke-static/range {v57 .. v69}, Landroidx/compose/material3/ButtonKt;->TextButton(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLandroidx/compose/ui/graphics/Shape;Landroidx/compose/material3/ButtonColors;Landroidx/compose/material3/ButtonElevation;Landroidx/compose/foundation/BorderStroke;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+
+    # 4.0.85：标签页「编辑 AI 词」按钮（紧随导出 LRC，打开私有 AI 歌词 LRC 编辑器）
+    move-object/from16 v57, p0
+    const/16 v58, 0x0
+    const/16 v59, 0x0
+    const/16 v60, 0x0
+    const/16 v61, 0x0
+    const/16 v62, 0x0
+    invoke-static/range {v57 .. v62}, Lcom/cyril/app/CyrAiLyricsEditClick;->make(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Lkotlin/jvm/functions/Function0;
+    move-result-object v57
+    const/16 v58, 0x0
+    const/16 v59, 0x0
+    const/16 v60, 0x0
+    const/16 v61, 0x0
+    const/16 v62, 0x0
+    const/16 v63, 0x0
+    const/16 v64, 0x0
+    const/16 v65, 0x0
+    sget-object v66, Lcom/cyril/app/CyrAiLyricsEditLabel;->INSTANCE:Lcom/cyril/app/CyrAiLyricsEditLabel;
+    check-cast v66, Lkotlin/jvm/functions/Function3;
+    move-object/from16 v67, v9
+    const/high16 v68, 0x30000000
+    const/16 v69, 0x1fe
+    invoke-static/range {v57 .. v69}, Landroidx/compose/material3/ButtonKt;->TextButton(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLandroidx/compose/ui/graphics/Shape;Landroidx/compose/material3/ButtonColors;Landroidx/compose/material3/ButtonElevation;Landroidx/compose/foundation/BorderStroke;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+
     sget-object v2, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
 
     check-cast v2, Landroidx/compose/ui/Modifier;

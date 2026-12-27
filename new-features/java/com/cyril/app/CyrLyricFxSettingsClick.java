@@ -38,7 +38,7 @@ public final class CyrLyricFxSettingsClick implements Function0<Unit> {
             root.setPadding(padH, padV, padH, padV);
 
             final TextView status = new TextView(ctx);
-            status.setText("自动识别同步歌词（同目录同名 .lrc 或歌曲内嵌歌词）。当前歌词句命中触发词时，在播放页显示对应特效；同一时间只命中歌词中最先出现的一个特效，每个特效持续 2.5 秒（含淡入淡出）。换到下一句时立即切换：下一句命中特效则交叉淡入新特效，下一句没有命中任何特效则在 0.2 秒内淡出清空，不会残留。星光为真实镜头散光；海浪与气泡为两个独立特效。");
+            status.setText("自动识别同步歌词（同目录同名 .lrc 或歌曲内嵌歌词）。当前歌词句命中触发词时，在播放页显示对应特效；同一时间只命中歌词中最先出现的一个特效，每个特效持续 2.5 秒（含淡入淡出）。换到下一句时立即切换：下一句命中特效则交叉淡入新特效，下一句没有命中任何特效则在 0.2 秒内淡出清空，不会残留。星光为真实镜头散光；爱心/火焰/彩虹/极光/萤火均为渐变光效（非手绘）；月光为球面月盘+月海暗斑+月光束+薄云；光芒为彩色棱镜体积光束+镜头色散光晕；海浪与气泡为两个独立特效。");
             status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             status.setTextColor(0xFFD9D9D9);
             status.setLineSpacing(dp(ctx, 3), 1f);
@@ -82,7 +82,7 @@ public final class CyrLyricFxSettingsClick implements Function0<Unit> {
             root.addView(list, listLp);
 
             TextView hint = new TextView(ctx);
-            hint.setText("触发词支持常见别名（如 雪 / 雪花、星 / 星星、雨 / 雨滴、气泡 / 泡泡）。播放页的进度条、封面与按钮不会被特效遮挡触摸；暂停或切歌时特效淡出停止。");
+            hint.setText("触发词支持常见别名（如 雪 / 雪花、星 / 星星、雨 / 雨滴、气泡 / 泡泡、彩虹 / 虹 / 七彩、极光 / 北极光、萤火 / 萤火虫 / 流萤）。播放页的进度条、封面与按钮不会被特效遮挡触摸；暂停或切歌时特效淡出停止。");
             hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             hint.setTextColor(0xFF9A9A9A);
             hint.setLineSpacing(dp(ctx, 2), 1f);

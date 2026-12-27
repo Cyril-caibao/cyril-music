@@ -109,6 +109,29 @@ public final class CyrDisk {
         return CyrDedupe.filter(ctx, songs);
     }
 
+    /** 4.0.77：AI 歌词提取用：列出 CYL / CYR 原生容器文件（复用本应用曲库扫描的查找路径）。 */
+    public static List<File> listNativeAudioFiles(Context ctx) {
+        List<File> out = new ArrayList<>();
+        if (ctx == null) return out;
+        try { CyrPerm.ensure(ctx); } catch (Throwable ignored) { }
+        try { return find(ctx); } catch (Throwable ignored) { }
+        return out;
+    }
+
+    /** 4.0.83：只查 MediaStore / Downloads 的 CYL/CYR，不遍历整盘，供 AI 歌词后台快速枚举。 */
+    public static List<File> listNativeAudioFilesFast(Context ctx) {
+        List<File> out = new ArrayList<>();
+        if (ctx == null) return out;
+        try {
+            Set<String> seen = new HashSet<>();
+            queryMediaStore(ctx, out, seen, "%.cyr");
+            queryMediaStore(ctx, out, seen, "%.cyl");
+            queryDownloads(ctx, out, seen, "%.cyr");
+            queryDownloads(ctx, out, seen, "%.cyl");
+        } catch (Throwable ignored) { }
+        return out;
+    }
+
     /** 4.0.61：CUE / 元数据工具用：列出扫描到的 .cyl 文件（只读列表，不改原文件）。 */
     public static List<File> listCylFiles(Context ctx) {
         List<File> out = new ArrayList<>();

@@ -67,6 +67,11 @@ public final class CyrLyricFxLyrics {
                 if (!tag.isEmpty()) return tag;
             }
         } catch (Throwable ignored) { }
+        // 4.0.74：最后回退到离线模型生成的私有目录歌词（仅在没有任何常规歌词时用于触发特效）
+        try {
+            List<Line> ai = CyrLyricsAiStore.loadLines(AppCtxProvider.app(), path, title);
+            if (ai != null && !ai.isEmpty()) return ai;
+        } catch (Throwable ignored) { }
         return Collections.emptyList();
     }
 
@@ -193,6 +198,13 @@ public final class CyrLyricFxLyrics {
                         sb.append("|F:").append(f.getAbsolutePath()).append(':')
                                 .append(f.length()).append(':').append(f.lastModified());
                     }
+                }
+            } catch (Throwable ignored) { }
+            try {
+                String ai = CyrLyricsAiStore.signatureFor(path, title);
+                if (ai != null && ai.length() > 0) {
+                    any = true;
+                    sb.append(ai);
                 }
             } catch (Throwable ignored) { }
             return any ? sb.toString() : "";
