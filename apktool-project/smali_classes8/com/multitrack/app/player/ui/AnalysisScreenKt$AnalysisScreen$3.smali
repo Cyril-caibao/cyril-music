@@ -1109,7 +1109,20 @@
 
     :cond_18
     :goto_13
-    nop
+    # 4.2.0：probe 计数回落（切歌/onFlush 清零/用户复位）时同步清过载锁存与累计计数
+    iget-object v10, v2, Lcom/multitrack/app/player/ui/AnalysisScreenKt$AnalysisScreen$3;->$clipL$delegate:Landroidx/compose/runtime/MutableState;
+
+    const/4 v11, 0x0
+
+    invoke-static {v10, v11}, Lcom/multitrack/app/player/ui/AnalysisScreenKt;->access$AnalysisScreen$lambda$32(Landroidx/compose/runtime/MutableState;Z)V
+
+    iget-object v10, v2, Lcom/multitrack/app/player/ui/AnalysisScreenKt$AnalysisScreen$3;->$clipR$delegate:Landroidx/compose/runtime/MutableState;
+
+    invoke-static {v10, v11}, Lcom/multitrack/app/player/ui/AnalysisScreenKt;->access$AnalysisScreen$lambda$35(Landroidx/compose/runtime/MutableState;Z)V
+
+    iget-object v10, v2, Lcom/multitrack/app/player/ui/AnalysisScreenKt$AnalysisScreen$3;->$clipN$delegate:Landroidx/compose/runtime/MutableIntState;
+
+    invoke-static {v10, v11}, Lcom/multitrack/app/player/ui/AnalysisScreenKt;->access$AnalysisScreen$lambda$38(Landroidx/compose/runtime/MutableIntState;I)V
 
     move v6, v3
 

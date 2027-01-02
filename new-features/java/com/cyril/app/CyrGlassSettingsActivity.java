@@ -147,6 +147,34 @@ public class CyrGlassSettingsActivity extends Activity {
             }
         });
 
+        // 4.1.9：多轨音乐编辑界面「恢复旧版界面」独立开关（只影响多轨编辑界面，不影响主界面其它页面）
+        final Switch editorOld = new Switch(this);
+        editorOld.setText("多轨音乐编辑恢复旧版界面");
+        editorOld.setTextColor(0xFFFFFFFF);
+        editorOld.setTextSize(16);
+        editorOld.setChecked(CyrEditorOldUi.isOldPref(this));
+        editorOld.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams editorOldLp = new LinearLayout.LayoutParams(-1, dp(52));
+        editorOldLp.topMargin = dp(10);
+        card.addView(editorOld, editorOldLp);
+
+        TextView editorOldHint = new TextView(this);
+        editorOldHint.setText("开启 = 多轨音乐编辑界面恢复以前版本的旧版深色界面；关闭 = 使用 Glasmio 玻璃界面。\n只影响多轨编辑界面，可随时单独切换，立即生效，无需重启。");
+        editorOldHint.setTextColor(0xFF7D8CA6);
+        editorOldHint.setTextSize(12);
+        editorOldHint.setLineSpacing(dp(2), 1f);
+        card.addView(editorOldHint, new LinearLayout.LayoutParams(-1, -2));
+
+        editorOld.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (quiet) return;
+                CyrEditorOldUi.setOldState(isChecked);
+                Toast.makeText(CyrGlassSettingsActivity.this,
+                        isChecked ? "已开启多轨音乐编辑旧版界面" : "已关闭多轨音乐编辑旧版界面：恢复 Glasmio 玻璃界面",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+
         swGlasmio.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 if (quiet) return;

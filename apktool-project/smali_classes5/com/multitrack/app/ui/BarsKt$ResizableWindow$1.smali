@@ -1184,7 +1184,7 @@
 
     const/4 v12, 0x0
 
-    invoke-static/range {v9 .. v14}, Landroidx/compose/foundation/BackgroundKt;->background-bw27NRU$default(Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+    invoke-static/range {v9 .. v14}, Lcom/cyril/app/CyrEditorGlass;->bgDefault(Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
 
     move-result-object v0
 
@@ -1336,7 +1336,7 @@
 
     const/4 v12, 0x0
 
-    invoke-static/range {v9 .. v14}, Landroidx/compose/foundation/BackgroundKt;->background-bw27NRU$default(Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+    invoke-static/range {v9 .. v14}, Lcom/cyril/app/CyrEditorGlass;->bgDefault(Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
 
     move-result-object v0
 
@@ -1715,7 +1715,7 @@
 
     const/16 v37, 0x0
 
-    invoke-static/range {v34 .. v39}, Landroidx/compose/foundation/BackgroundKt;->background-bw27NRU$default(Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+    invoke-static/range {v34 .. v39}, Lcom/cyril/app/CyrEditorGlass;->bgDefault(Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
 
     move-result-object v0
 
@@ -2749,7 +2749,7 @@
 
     const/16 v40, 0x0
 
-    invoke-static/range {v37 .. v42}, Landroidx/compose/foundation/BackgroundKt;->background-bw27NRU$default(Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+    invoke-static/range {v37 .. v42}, Lcom/cyril/app/CyrEditorGlass;->bgDefault(Landroidx/compose/ui/Modifier;JLandroidx/compose/ui/graphics/Shape;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
 
     move-result-object v0
 

@@ -2130,6 +2130,39 @@
 
     invoke-static {v6, v0, v1}, Landroidx/compose/runtime/ComposerKt;->sourceInformationMarkerStart(Landroidx/compose/runtime/Composer;ILjava/lang/String;)V
 
+    # 4.3.2：日落动态背景底层（根 Box 第一个子节点，位于所有页面内容/歌词/控件下方，不遮挡界面）
+    new-instance v113, Lcom/cyril/app/CyrSunsetBackdropFactory;
+
+    invoke-direct/range {v113 .. v113}, Lcom/cyril/app/CyrSunsetBackdropFactory;-><init>()V
+
+    check-cast v113, Lkotlin/jvm/functions/Function1;
+
+    sget-object v114, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
+
+    check-cast v114, Landroidx/compose/ui/Modifier;
+
+    const/16 v115, 0x0
+
+    const/16 v116, 0x1
+
+    const/16 v117, 0x0
+
+    invoke-static/range {v114 .. v117}, Landroidx/compose/foundation/layout/SizeKt;->fillMaxSize$default(Landroidx/compose/ui/Modifier;FILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+
+    move-result-object v114
+
+    invoke-static {}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->getNoOpUpdate()Lkotlin/jvm/functions/Function1;
+
+    move-result-object v115
+
+    move-object/from16 v116, p1
+
+    const/16 v117, 0x0
+
+    const/16 v118, 0x0
+
+    invoke-static/range {v113 .. v118}, Landroidx/compose/ui/viewinterop/AndroidView_androidKt;->AndroidView(Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+
     sget-object v0, Landroidx/compose/ui/Modifier;->Companion:Landroidx/compose/ui/Modifier$Companion;
 
     check-cast v0, Landroidx/compose/ui/Modifier;

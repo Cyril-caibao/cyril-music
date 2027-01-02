@@ -2788,7 +2788,7 @@ public final class CyrSpatial {
                                         CyrSpatialEngine.Layout lay) {
         CyrSpatialEngine.RoomModel rm = CyrSpatialEngine.roomModel(params);
         StringBuilder sb = new StringBuilder(4096);
-        sb.append("{\"format\":\"cyr_spatial_objects\",\"version\":2,\"generator\":\"CyrilMusic 4.0.99 CyrSpatial\",");
+        sb.append("{\"format\":\"cyr_spatial_objects\",\"version\":2,\"generator\":\"CyrilMusic 4.4.3 CyrSpatial\",");
         sb.append("\"room\":{\"width_m\":").append(f3(params.roomW))
                 .append(",\"depth_m\":").append(f3(params.roomD))
                 .append(",\"height_m\":").append(f3(params.roomH))

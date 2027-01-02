@@ -1438,7 +1438,7 @@
 
     move/from16 v12, v63
 
-    invoke-static/range {v6 .. v12}, Lcom/multitrack/app/player/ui/CommonKt;->CoverArt-djqs-MU(Ljava/io/File;FFLandroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+    invoke-static/range {v6 .. v12}, Lcom/cyril/app/CyrVinylCompose;->Cover(Ljava/io/File;FFLandroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 
     invoke-static/range {v64 .. v64}, Landroidx/compose/runtime/ComposerKt;->sourceInformationMarkerEnd(Landroidx/compose/runtime/Composer;)V
 

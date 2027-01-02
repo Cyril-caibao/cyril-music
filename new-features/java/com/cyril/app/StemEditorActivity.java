@@ -399,6 +399,7 @@ public class StemEditorActivity extends Activity {
 
         stemList.addView(row);
         refreshMeta(s);
+        if (CyrGlasmioUi.useGlasmio(this)) CyrGlasmioUi.apply(this);
     }
 
     private void addReadOnlyRow(Stem s) {
@@ -444,6 +445,7 @@ public class StemEditorActivity extends Activity {
 
         stemList.addView(row);
         refreshMeta(s);
+        if (CyrGlasmioUi.useGlasmio(this)) CyrGlasmioUi.apply(this);
     }
 
     private void refreshMeta(Stem s) {
@@ -517,7 +519,7 @@ public class StemEditorActivity extends Activity {
             ui.post(() -> {
                 cylFile = f;
                 DspButton.setCylPath(f.getAbsolutePath());
-                CyrDspTag.adoptFromFile(f);
+                // 4.2.9：打开 CYL 不再用文件内旧 DSP 覆盖面板/本地保存的均衡器位置
                 DspInline.reload(this);
                 inheritTags = tags;
                 inheritLyrics = lyrTxt;
@@ -666,7 +668,7 @@ public class StemEditorActivity extends Activity {
             clearStems();
             cylFile = f;
             DspButton.setCylPath(f.getAbsolutePath());
-            CyrDspTag.adoptFromFile(f);
+            // 4.2.9：打开 CYL 不再用文件内旧 DSP 覆盖面板/本地保存的均衡器位置
             DspInline.reload(this);
             inheritTags = tags;
             inheritLyrics = lyr;

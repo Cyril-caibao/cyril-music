@@ -92,6 +92,9 @@
 .method public final invoke()V
     .locals 2
 
+    # 4.2.0：多轨编辑按返回键切回播放页前标记（同一 Activity 内返回不会触发 onResume）
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->markReturnToPlayer()V
+
     iget-object v0, p0, Lcom/multitrack/app/player/ui/CyrilRootKt$CyrilRoot$1$1;->$editing$delegate:Landroidx/compose/runtime/MutableState;
 
     const/4 v1, 0x0

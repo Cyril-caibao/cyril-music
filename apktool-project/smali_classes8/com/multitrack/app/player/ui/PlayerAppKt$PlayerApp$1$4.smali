@@ -272,6 +272,15 @@
     goto :goto_3
 
     :cond_0
+    # 4.2.3：不再用“进程内只允许恢复一次”的标记（恢复协程被取消或首次 DB 未就绪会永久失效）。
+    # 只有主播放器歌曲列表和控制器队列都真正装载时才跳过；冷启动 songs 为空会正常恢复，
+    # 从多轨/CYR 返回时队列已在内存，不会重复 activate(autoPlay=false) 暂停歌曲。
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->isQueueLoaded()Z
+
+    move-result v3
+
+    if-eqz v3, :goto_3
+
     iget-object v3, v1, Lcom/multitrack/app/player/ui/PlayerAppKt$PlayerApp$1$4;->$restored$delegate:Landroidx/compose/runtime/MutableState;
 
     const/4 v4, 0x1

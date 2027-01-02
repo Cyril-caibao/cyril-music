@@ -184,4 +184,16 @@ public final class CyrDsp {
         if (v < -32768) return -32768;
         return (short) v;
     }
+
+    /** 4.2.0：AutoEQ 前级补偿：按曲线最大提升全量抵消并留 1.0dB 余量，避免持续顶到软限幅。 */
+    public static float autoEqMakeup(float[] curve) {
+        if (curve == null) return 1.0f;
+        float peak = 0.0f;
+        for (int i = 0; i < curve.length; i++) {
+            float v = curve[i];
+            if (v > peak) peak = v;
+        }
+        if (peak <= 0.05f) return 1.0f;
+        return (float) Math.pow(10.0, -(peak + 1.0f) / 20.0);
+    }
 }

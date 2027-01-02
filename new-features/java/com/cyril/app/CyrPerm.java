@@ -36,6 +36,7 @@ public final class CyrPerm {
     public static void requestStartup(Activity a) {
         if (a == null) return;
         CyrActivityRef.set(a);
+        CyrEditorGlass.installWindow(a);
         try {
             lastManager = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager();
             lastAudio = audioGranted(a);
@@ -90,6 +91,7 @@ public final class CyrPerm {
     public static void onResume(Activity a) {
         if (a == null) return;
         CyrActivityRef.set(a);
+        CyrEditorGlass.installWindow(a);
         try {
             boolean need = false;
             if (Build.VERSION.SDK_INT >= 30) {
@@ -99,9 +101,11 @@ public final class CyrPerm {
                 lastAudio = audio;
                 lastManager = now;
             }
-            long nowMs = android.os.SystemClock.uptimeMillis();
-            if (need || nowMs - lastResumeScanAt > 3000L) {
-                lastResumeScanAt = nowMs;
+            // 4.2.0：去掉“回前台超过 3 秒就全量重扫”的策略。
+            // 该策略会让每次从多轨编辑 / CYR 返回都强制重扫曲库（取消旧扫描、重新读全盘标签），
+            // 既拖慢返回后的操作，也会在扫描完成分支触发恢复逻辑。仅在刚获得新权限时才补扫；
+            // 应用内导出/生成 CYR・CYL 由 refreshLibrary() 精确触发。
+            if (need) {
                 rescan(a);
             }
         } catch (Throwable t) {

@@ -1910,6 +1910,31 @@
 
     invoke-static {p5, v0}, Lkotlin/jvm/internal/Intrinsics;->checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V
 
+    # 4.2.0：后台直接拷贝原始 PCM，不跑 2x1024 FFT / 逐帧 sqrt；回前台恢复并清一次旧缓存
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackPerf;->skipMaskInBackground()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_cyr_mask_run
+
+    const/4 v0, 0x0
+
+    invoke-static {p1, v0, p4, v0, p3}, Ljava/lang/System;->arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V
+
+    invoke-static {p2, v0, p5, v0, p3}, Ljava/lang/System;->arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V
+
+    return-void
+
+    :cond_cyr_mask_run
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackPerf;->consumeMaskReset()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_cyr_mask_go
+
+    invoke-virtual {p0}, Lcom/multitrack/app/audio/tiny/TinyBandMask;->reset()V
+
+    :cond_cyr_mask_go
     .line 129
     const/4 v0, 0x0
 

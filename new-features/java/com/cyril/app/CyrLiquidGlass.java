@@ -33,7 +33,8 @@ public final class CyrLiquidGlass {
     public static void install(final Activity activity) {
         if (activity == null) return;
         // 4.0.88：CYR 主界面按设置分支——新界面走 Glasmio，关闭后回到 4.0.86 旧版液态玻璃界面
-        if (isMainActivity(activity) && CyrGlasmioUi.useGlasmio(activity)) {
+        boolean stemEditor = activity.getClass().getName().contains("StemEditorActivity");
+        if ((isMainActivity(activity) || stemEditor) && CyrGlasmioUi.useGlasmio(activity)) {
             CyrGlasmioUi.apply(activity);
             final View content = activity.findViewById(android.R.id.content);
             if (content != null) {

@@ -3,10 +3,15 @@ package com.cyril.app;
 import android.app.Activity;
 import android.content.Context;
 
+import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -92,10 +97,103 @@ public final class CyrGlasmioUi {
     /** 对 CYR 编码界面的整棵视图树做一次 Glasmio 玻璃覆盖（导航页签、FAB 以及任何遗留的旧 GlassDrawable）。 */
     public static void apply(Activity activity) {
         if (activity == null) return;
+        if (activity.getClass().getName().contains("StemEditorActivity")) {
+            applyEditor(activity);
+            return;
+        }
         try {
             View root = activity.findViewById(android.R.id.content);
             applyTree(activity, root);
         } catch (Throwable ignored) { }
+    }
+
+    // 4.1.2: CYL 多轨编辑界面 Glasmio 玻璃改造（局部底图折射，不触碰全局 Backdrop）
+    private static void applyEditor(final Activity a) {
+        try {
+            if (!useGlasmio(a)) return;
+            View content = a.findViewById(android.R.id.content);
+            if (!(content instanceof ViewGroup)) return;
+            ViewGroup cg = (ViewGroup) content;
+            final View root = cg.getChildCount() > 0 ? cg.getChildAt(0) : null;
+            if (root == null) return;
+            if (root.getWidth() <= 0 || root.getHeight() <= 0) {
+                root.postDelayed(new Runnable() {
+                    @Override public void run() { applyEditor(a); }
+                }, 24L);
+                return;
+            }
+            Bitmap bmp = CyrGlasmioGlass.navAmbient();
+            if (bmp == null || bmp.isRecycled()) return;
+            ImageView iv = findEditorBackdrop(root);
+            if (iv == null && root instanceof ViewGroup) {
+                iv = new ImageView(a);
+                iv.setTag("cyr_editor_backdrop");
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setImageBitmap(bmp);
+                iv.setClickable(false);
+                iv.setFocusable(false);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                ((ViewGroup) root).addView(iv, 0, lp);
+            }
+            applyEditorTree(root, root, bmp);
+        } catch (Throwable ignored) { }
+    }
+
+    private static ImageView findEditorBackdrop(View v) {
+        if (v == null) return null;
+        if ("cyr_editor_backdrop".equals(v.getTag()) && v instanceof ImageView) return (ImageView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ImageView r = findEditorBackdrop(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    private static void applyEditorTree(View v, View host, Bitmap bmp) {
+        if (v == null) return;
+        if ("cyr_editor_backdrop".equals(v.getTag())) return;
+        try {
+            Drawable bg = v.getBackground();
+            boolean already = bg instanceof CyrGlasmioGlass.GDrawable;
+            String name = idName(v);
+            boolean nav = "btnNavPlay".equals(name) || "btnNavCyl".equals(name) || "btnNavCyr".equals(name);
+            if (nav) {
+                if (!already) {
+                    int tint = "btnNavCyl".equals(name) ? TINT_NAV_ACTIVE : TINT_NAV_IDLE;
+                    v.setSelected("btnNavCyl".equals(name));
+                    v.setBackground(CyrGlasmioGlass.createLocal(v, 0f, CyrGlasmioGlass.MODE_CLEAR,
+                            tint, true, false, bmp, host));
+                }
+            } else if (v instanceof Spinner) {
+                if (!already) {
+                    v.setBackground(CyrGlasmioGlass.createLocal(v, 0f, CyrGlasmioGlass.MODE_CLEAR,
+                            TINT_CLEAR_BTN, true, false, bmp, host));
+                }
+            } else if (v instanceof Button) {
+                if (!already) {
+                    v.setBackground(CyrGlasmioGlass.createLocal(v, 0f, CyrGlasmioGlass.MODE_CLEAR,
+                            TINT_CLEAR_BTN, true, false, bmp, host));
+                }
+            } else if (v instanceof TextView) {
+                if (bg != null && !already) {
+                    v.setBackground(CyrGlasmioGlass.createLocal(v, 22f, CyrGlasmioGlass.MODE_REGULAR,
+                            TINT_CARD, false, false, bmp, host));
+                }
+            } else if (v instanceof ViewGroup && !(v instanceof FrameLayout)) {
+                if (bg != null && !already) {
+                    v.setBackground(CyrGlasmioGlass.createLocal(v, 26f, CyrGlasmioGlass.MODE_REGULAR,
+                            TINT_CARD, false, false, bmp, host));
+                }
+            }
+        } catch (Throwable ignored) { }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) applyEditorTree(g.getChildAt(i), host, bmp);
+        }
     }
 
     private static void applyTree(Activity a, View v) {

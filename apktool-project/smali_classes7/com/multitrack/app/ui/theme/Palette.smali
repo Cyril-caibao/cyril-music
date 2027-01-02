@@ -154,7 +154,7 @@
     const-wide v0, 0xff1b1b1bL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -176,10 +176,10 @@
     goto :goto_0
 
     :cond_0
-    const-wide v0, 0x66FFFFFFL
+    const-wide v0, 0xff3a3a3aL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->paletteBorder(J)J
 
     move-result-wide v0
 
@@ -204,7 +204,7 @@
     const-wide v0, 0xff2e9bd6L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -226,10 +226,10 @@
     goto :goto_0
 
     :cond_0
-    const-wide v0, 0x33E8F2FFL
+    const-wide v0, 0xff3a3a3aL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -254,7 +254,7 @@
     const-wide v0, 0xff2b2b2bL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -279,7 +279,7 @@
     const-wide v0, 0xff4a4a4aL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -304,7 +304,7 @@
     const-wide v0, 0xff7fa6c8L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -329,7 +329,7 @@
     const-wide v0, 0xff3e3e3eL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -354,7 +354,7 @@
     const-wide v0, 0xff1f1f1fL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -412,7 +412,7 @@
     const-wide v0, 0xff232323L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -437,7 +437,7 @@
     const-wide v0, 0xff232628L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -450,7 +450,7 @@
     .line 32
     const-wide v0, 0xffd96b6bL
 
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -475,7 +475,7 @@
     const-wide v0, 0xff101317L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -500,7 +500,7 @@
     const-wide v0, 0xff2a2a2aL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -525,7 +525,7 @@
     const-wide v0, 0xff303030L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -550,7 +550,7 @@
     const-wide v0, 0xffedededL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -575,7 +575,7 @@
     const-wide v0, 0xff37414bL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -588,7 +588,7 @@
     .line 31
     const-wide v0, 0xffe8c547L
 
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -613,7 +613,7 @@
     const-wide v0, 0xffd6d6d6L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -638,7 +638,7 @@
     const-wide v0, 0xff9a9a9aL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -663,7 +663,7 @@
     const-wide v0, 0xff777777L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -688,7 +688,7 @@
     const-wide v0, 0xff1a1a1aL
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -713,7 +713,7 @@
     const-wide v0, 0xff2ea9e1L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 
@@ -738,7 +738,7 @@
     const-wide v0, 0xff232323L
 
     :goto_0
-    invoke-static {v0, v1}, Landroidx/compose/ui/graphics/ColorKt;->Color(J)J
+    invoke-static {v0, v1}, Lcom/cyril/app/CyrEditorGlass;->palette(J)J
 
     move-result-wide v0
 

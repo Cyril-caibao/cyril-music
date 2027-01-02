@@ -2,8 +2,13 @@ package com.cyril.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -11,11 +16,13 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.SweepGradient;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 
+import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
@@ -31,7 +38,7 @@ import java.util.concurrent.Executors;
  *   - CyrLyricFxLyrics：后台线程读取同目录同名 .lrc 或内嵌歌词并解析时间轴；只用带时间轴的歌词。
  *   - CyrLyricFxKeywords：当前歌词句命中触发词时返回特效类型（星光 / 雨 / 雪 / 爱心 / 火焰 / 花瓣 /
  *     海浪 / 气泡 / 月光 / 光芒 / 夜空 / 风 / 雷电 / 梦幻 / 烟花 / 彩纸 / 落叶 / 彩虹 / 极光 / 萤火 /
- *     流星 / 蝴蝶 / 云朵 / 音符 / 霓虹）。
+ *     流星 / 蝴蝶 / 云朵 / 音符 / 霓虹 / 影子 / 日落 / 晚霞）。
  *
  * 显示规则（严格跟随当前歌词句）：
  *   - 只在 isPlaying 且当前歌词句（atMs <= position < 下一句 atMs）命中的那一刻显示；
@@ -145,12 +152,40 @@ public final class CyrLyricFxView extends View {
     private float boltTimer;
     private float boltLife;
     private float flash;
+    // 4.2.6：大海每次触发随机在 0=经典渐变正弦海浪 / 1=真实多峰水波之间切换
+    private int oceanVariant;
+    // 4.2.8：真实水波纹理（surface=无缝海面波纹，caustic=折射焦散网，foam=真实泡沫透明贴图）
+    private Bitmap oceanSurfaceBmp, oceanFoamBmp, oceanCausticBmp;
+    private BitmapShader oceanSurfaceShader, oceanFoamShader, oceanCausticShader;
+    private final Matrix oceanTexMatrix = new Matrix();
+    private boolean oceanTexTried;
+    private final Path oceanWaveAux = new Path();
+    private final Path oceanWaveDark = new Path();
+    private final float[] oceanRowY = new float[200];
+    private final float[] oceanRowH = new float[200];
+    private final PorterDuffXfermode xferDstIn =
+            new PorterDuffXfermode(PorterDuff.Mode.DST_IN);
+    // 4.2.8：影子统一剪影（离屏模糊位图，避免多个虚焦椭圆叠出断块）
+    private Bitmap shadowFigureBmp;
+    private boolean shadowFigureTried;
+    private Bitmap shadowCanopyLeft, shadowCanopyRight;
+    private boolean shadowCanopyTried;
+    private Object oceanGlShader;
+    private boolean oceanGlTried;
+    private final Paint shadowFigurePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
     // 4.0.72：整体淡进 / 淡出（View alpha）
     private float viewAlpha;
     private int fadeDir;          // +1 淡进，-1 淡出，0 保持
     private boolean fadeClear;    // 本句结束/暂停：淡出后清掉特效
     private boolean burstFaded;   // 本轮 1.3s 喷射结束后的自然淡出
+    // 4.3.2：日落改为底层独立背景视图绘制（不再由本全屏叠层盖住歌词/控件）；这里只广播当前是否处于“日落”及其淡入淡出透明度。
+    private static volatile int sunsetSceneEffect = 0;
+    private static volatile float sunsetSceneAlpha = 0f;
+    private float sunsetSceneSelfAlpha = 0f;
+
+    public static int sunsetSceneEffect() { return sunsetSceneEffect; }
+    public static float sunsetSceneAlpha() { return sunsetSceneAlpha; }
 
     // 4.0.72：真实镜头散光（Additive 渐变光照，不再手绘四角星）
     private final PorterDuffXfermode xferAdd =
@@ -175,6 +210,49 @@ public final class CyrLyricFxView extends View {
     private Shader lightRingCyan, lightRingRose, lightRingWarm;
     // 4.0.87：云朵 / 音符 / 霓虹
     private Shader cloudPuff, cloudSkyGrad, neonGrad;
+    // 4.4.0：蒲公英 / 晨雾 / 飞鸟 / 银河 新增特效着色器与银河星表
+    private boolean natureShadersReady;
+    private Shader dandelionMeadow, dandelionSun, dandelionGlow, dandelionBokeh;
+    private Shader mistBank, mistBankCool, mistLight;
+    private Shader birdSkyCool, birdSkyWarm, birdSun, birdCloud;
+    private Shader milkyCore, milkyCoreCool, milkyNebulaRose, milkyNebulaBlue, milkyDust;
+    private boolean mwStarsReady;
+    private static final int MW_STAR_N = 128;
+    private final float[] mwStarX = new float[MW_STAR_N];
+    private final float[] mwStarY = new float[MW_STAR_N];
+    private final float[] mwStarPhase = new float[MW_STAR_N];
+    private final float[] mwStarSize = new float[MW_STAR_N];
+    private final int[] mwStarColor = new int[MW_STAR_N];
+    private final int[] mwStarKind = new int[MW_STAR_N];
+    // 4.2.6：真实光影新特效（影子 / 日落 / 晚霞）与真实海浪
+    private Shader shadowAmbient, shadowShaft, shadowDust, shadowDustCore, shadowLeafGrad, shadowFigureGrad;
+    private Shader sunsetSky, sunsetSeaGrad, sunsetHaloWide, sunsetHaloTight, sunsetDisc, sunsetDiscHaze;
+    private Shader sunsetCloudDark, sunsetCloudGlow, sunsetRay, sunsetHorizonGlow, sunsetGlint;
+    private Shader sunsetDust, sunsetBokeh, sunsetHill;
+    // 4.3.1：真实日落海景照片底图（assets/cyr_fx/sunset_plate.jpg）+ 缓慢呼吸缩放/海面碎金闪烁/上下压暗
+    private Bitmap sunsetPlateBmp;
+    private boolean sunsetPlateTried;
+    private Shader sunsetPlateScrim;
+    private int sunsetPlateScrimH;
+    private final Paint sunsetPlatePaint =
+            new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private Shader glowSky, glowHorizon, glowCloudRose, glowCloudGold, glowCloudViolet, glowCloudShadow;
+    private Shader glowRay, glowDustRose, glowDustGold, glowBokeh, glowHill;
+    private Shader oceanSkyGrad, oceanFarGrad, oceanMidGrad, oceanNearGrad, oceanForeGrad, oceanBodyGrad;
+    private Shader oceanHorizonGlow, oceanGlint, oceanFoamGlow, oceanMaskFar, oceanMaskNear;
+    private boolean lightFxShadersReady;
+    // 日落/晚霞云带布局（x/y/宽/高/光源色索引），固定数组避免每帧分配
+    private static final float[] SUN_CLOUD_X = {0.16f, 0.60f, 0.33f, 0.78f, 0.10f, 0.88f, 0.52f};
+    private static final float[] SUN_CLOUD_Y = {0.27f, 0.34f, 0.42f, 0.48f, 0.52f, 0.39f, 0.56f};
+    private static final float[] SUN_CLOUD_W = {0.26f, 0.21f, 0.29f, 0.20f, 0.24f, 0.22f, 0.33f};
+    private static final float[] EVE_CLOUD_X = {0.18f, 0.62f, 0.38f, 0.84f, 0.08f, 0.52f, 0.30f, 0.74f};
+    private static final float[] EVE_CLOUD_Y = {0.30f, 0.38f, 0.48f, 0.44f, 0.56f, 0.62f, 0.68f, 0.56f};
+    private static final float[] EVE_CLOUD_W = {0.30f, 0.24f, 0.34f, 0.22f, 0.26f, 0.36f, 0.28f, 0.25f};
+    private static final int[] EVE_CLOUD_C = {2, 2, 1, 1, 0, 0, 0, 1};
+    private static final float[] SHADOW_LEAF_X = {0.055f, 0.115f, 0.175f, 0.235f, 0.135f, 0.915f, 0.855f, 0.945f, 0.800f};
+    private static final float[] SHADOW_LEAF_Y = {0.060f, 0.100f, 0.145f, 0.190f, 0.175f, 0.075f, 0.125f, 0.165f, 0.200f};
+    private static final float[] SHADOW_LEAF_S = {25f, 21f, 23f, 18f, 17f, 26f, 20f, 22f, 17f};
+    private static final float[] SHADOW_LEAF_R = {24f, 46f, 12f, 38f, 62f, -28f, -54f, -15f, 28f};
 
     // 4.0.70：同一时刻只命中优先级第一个特效；4.0.72 起每个特效持续 2.5 秒
     private static final long TRIGGER_INTERVAL_MS = 2500L;
@@ -225,7 +303,9 @@ public final class CyrLyricFxView extends View {
             if (dt < 0.001f) dt = 0.008f;
             if (dt > 0.06f) dt = 0.06f;
             step(now, dt);
-            long delay = effect != 0 ? FRAME_ACTIVE_MS : FRAME_IDLE_MS;
+            long delay = effect == CyrLyricFxKeywords.FX_SUNSET
+                    ? 50L
+                    : (effect != 0 ? FRAME_ACTIVE_MS : FRAME_IDLE_MS);
             handler.postDelayed(this, delay);
         }
     };
@@ -251,6 +331,7 @@ public final class CyrLyricFxView extends View {
     }
 
     @Override protected void onAttachedToWindow() {
+        CyrGlassEmbed.registerLyricFx(this);
         super.onAttachedToWindow();
         attached = true;
         windowVisible = true;
@@ -266,6 +347,7 @@ public final class CyrLyricFxView extends View {
     }
 
     @Override protected void onDetachedFromWindow() {
+        CyrGlassEmbed.unregister(this);
         attached = false;
         stopTicker();
         if (prefRegistered) {
@@ -315,6 +397,9 @@ public final class CyrLyricFxView extends View {
         fadeDir = 0;
         fadeClear = false;
         burstFaded = false;
+        sunsetSceneSelfAlpha = 0f;
+        sunsetSceneEffect = 0;
+        sunsetSceneAlpha = 0f;
         setAlpha(0f);
     }
 
@@ -432,18 +517,38 @@ public final class CyrLyricFxView extends View {
                 }
             }
             setAlpha(viewAlpha);
-            int w = getWidth(), h = getHeight();
-            if (w > 0 && h > 0) {
-                updateEffect(now, dt, w, h);
-                invalidate();
+            if (effect != CyrLyricFxKeywords.FX_SUNSET) {
+                int w = getWidth(), h = getHeight();
+                if (w > 0 && h > 0) {
+                    updateEffect(now, dt, w, h);
+                    invalidate();
+                }
             }
         } else {
             setAlpha(0f);
+        }
+        // 4.3.2：底层日落背景独立淡入淡出（同一句歌词持续期间保持常亮，不随 2.5 秒粒子轮次闪烁）
+        if (effect == CyrLyricFxKeywords.FX_SUNSET && !fadeClear) {
+            sunsetSceneSelfAlpha += dt / 0.28f;
+            if (sunsetSceneSelfAlpha > 1f) sunsetSceneSelfAlpha = 1f;
+        } else {
+            sunsetSceneSelfAlpha -= dt / 0.30f;
+            if (sunsetSceneSelfAlpha < 0f) sunsetSceneSelfAlpha = 0f;
+        }
+        if (effect == CyrLyricFxKeywords.FX_SUNSET && sunsetSceneSelfAlpha > 0f) {
+            sunsetSceneEffect = CyrLyricFxKeywords.FX_SUNSET;
+            sunsetSceneAlpha = sunsetSceneSelfAlpha;
+        } else {
+            sunsetSceneEffect = 0;
+            sunsetSceneAlpha = 0f;
         }
     }
 
     private void trigger(int fx, long now) {
         lastTriggerElapsed = now;
+        if (fx == CyrLyricFxKeywords.FX_SUNSET && effect != CyrLyricFxKeywords.FX_SUNSET) {
+            sunsetSceneSelfAlpha = 0f;
+        }
         setEffect(fx);
         viewAlpha = 0f;
         fadeDir = 1;
@@ -572,6 +677,13 @@ public final class CyrLyricFxView extends View {
     }
 
     private void setEffect(int fx) {
+        // 4.2.6：大海每次进入/每轮重触发随机选择经典海浪或真实多峰水波（旧新随机播放）
+        if (fx == CyrLyricFxKeywords.FX_OCEAN) oceanVariant = rnd.nextInt(2);
+        if (fx != CyrLyricFxKeywords.FX_SUNSET) {
+            sunsetSceneSelfAlpha = 0f;
+            sunsetSceneEffect = 0;
+            sunsetSceneAlpha = 0f;
+        }
         effect = fx;
         effectTime = 0f;
         emitAcc = 0f;
@@ -631,6 +743,13 @@ public final class CyrLyricFxView extends View {
             case CyrLyricFxKeywords.FX_CLOUD: return 14;
             case CyrLyricFxKeywords.FX_MUSIC: return 22;
             case CyrLyricFxKeywords.FX_NEON: return 26;
+            case CyrLyricFxKeywords.FX_SHADOW: return 0;
+            case CyrLyricFxKeywords.FX_SUNSET: return 0;
+            case CyrLyricFxKeywords.FX_EVENING_GLOW: return 46;
+            case CyrLyricFxKeywords.FX_DANDELION: return 22;
+            case CyrLyricFxKeywords.FX_MIST: return 20;
+            case CyrLyricFxKeywords.FX_BIRD: return 0;
+            case CyrLyricFxKeywords.FX_MILKYWAY: return 0;
             default: return 0;
         }
     }
@@ -1051,6 +1170,92 @@ public final class CyrLyricFxView extends View {
                 p.life = scatter ? r(0, p.maxLife * 0.55f) : 0f;
                 break;
             }
+            case CyrLyricFxKeywords.FX_SHADOW: {
+                // 影子：0=左上暖光束里的浮尘（集中在光源到画面中部的斜带），1=偶尔从角落飘下的叶影
+                if (rnd.nextFloat() < 0.84f) {
+                    p.type = 0;
+                    p.x = r(0.04f * W, 0.72f * W);
+                    p.y = scatter ? r(0.10f * H, H * 0.62f) : r(0.30f * H, H * 0.66f);
+                    p.vx = r(4, 16) * d; p.vy = -r(2, 10) * d;
+                    p.sway = r(8, 20) * d; p.swayFreq = r(0.4f, 1.2f); p.phase = r(0, 6.28f);
+                    p.size = r(1.2f, 3.8f) * d;
+                    p.color = rnd.nextFloat() < 0.55f ? 0xFFFFE8B8 : 0xFFFFCF8A;
+                    p.alpha = r(0.34f, 0.78f);
+                    p.maxLife = scatter ? r(3.0f, 7.0f) : 7.5f;
+                    p.life = scatter ? r(0, p.maxLife * 0.55f) : 0f;
+                } else {
+                    p.type = 1;
+                    p.x = r(0.06f * W, 0.44f * W);
+                    p.y = scatter ? r(0.06f * H, H * 0.45f) : -18f * d;
+                    p.vx = r(6, 20) * d; p.vy = r(14, 30) * d;
+                    p.sway = r(12, 30) * d; p.swayFreq = r(0.5f, 1.3f); p.phase = r(0, 6.28f);
+                    p.size = r(8f, 15f) * d;
+                    p.rot = r(0, 6.28f); p.vr = r(-0.35f, 0.35f);
+                    p.color = 0xFF24160F;
+                    p.alpha = r(0.22f, 0.38f);
+                    p.maxLife = scatter ? r(2.8f, 5.8f) : 6.5f;
+                    p.life = scatter ? r(0, p.maxLife * 0.38f) : 0f;
+                }
+                break;
+            }
+            case CyrLyricFxKeywords.FX_SUNSET: {
+                // 日落：暖金/玫瑰光尘 + 柔和镜头散景
+                boolean bokeh = rnd.nextFloat() < 0.26f;
+                p.type = bokeh ? 1 : 0;
+                p.x = r(0.02f * W, 0.98f * W);
+                p.y = scatter ? r(0.08f * H, H * 0.86f) : r(0.25f * H, H * 0.68f);
+                p.vx = r(-10, 10) * d; p.vy = -r(4, 20) * d;
+                p.sway = r(8, 24) * d; p.swayFreq = r(0.4f, 1.2f); p.phase = r(0, 6.28f);
+                p.size = bokeh ? r(5f, 12f) * d : r(1.2f, 4.0f) * d;
+                p.color = rnd.nextFloat() < 0.5f ? 0xFFFFE0A0 : 0xFFFFB07A;
+                p.alpha = r(0.45f, 0.95f);
+                p.maxLife = scatter ? r(2.8f, 7.0f) : 8f;
+                p.life = scatter ? r(0, p.maxLife * 0.50f) : 0f;
+                break;
+            }
+            case CyrLyricFxKeywords.FX_EVENING_GLOW: {
+                // 晚霞：玫瑰/暖金浮尘 + 大颗柔焦散景，缓慢上浮
+                boolean bokeh = rnd.nextFloat() < 0.30f;
+                p.type = bokeh ? 1 : 0;
+                p.x = r(0.02f * W, 0.98f * W);
+                p.y = scatter ? r(0.10f * H, H * 0.90f) : r(0.35f * H, H * 0.84f);
+                p.vx = r(-12, 12) * d; p.vy = -r(4, 22) * d;
+                p.sway = r(10, 28) * d; p.swayFreq = r(0.4f, 1.3f); p.phase = r(0, 6.28f);
+                p.size = bokeh ? r(5.5f, 13f) * d : r(1.2f, 4.2f) * d;
+                p.color = rnd.nextFloat() < 0.52f ? 0xFFFFC2D2 : 0xFFFFD9A0;
+                p.alpha = r(0.45f, 0.95f);
+                p.maxLife = scatter ? r(3.0f, 7.2f) : 8f;
+                p.life = scatter ? r(0, p.maxLife * 0.50f) : 0f;
+                break;
+            }
+            case CyrLyricFxKeywords.FX_DANDELION: {
+                // 蒲公英：type 0=带冠毛的完整种子（近景清晰），1=远处小绒絮/逆光光点
+                p.type = rnd.nextFloat() < 0.72f ? 0 : 1;
+                p.x = scatter ? r(0.02f * W, 1.02f * W) : -r(24, 120) * d;
+                p.y = scatter ? r(0.16f * H, 0.94f * H) : r(0.24f * H, 0.92f * H);
+                p.vx = r(20, 56) * d; p.vy = -r(3, 26) * d;
+                p.sway = r(16, 44) * d; p.swayFreq = r(0.45f, 1.25f); p.phase = r(0, 6.28f);
+                p.grav = r(-5, 2) * d;
+                p.size = (p.type == 0 ? r(15f, 27f) : r(6f, 11f)) * d;
+                p.rot = r(-0.45f, 0.45f); p.vr = r(-0.22f, 0.22f);
+                p.alpha = r(0.62f, 0.98f);
+                p.maxLife = scatter ? r(4.6f, 9.6f) : 8.4f;
+                p.life = scatter ? r(0, p.maxLife * 0.55f) : 0f;
+                break;
+            }
+            case CyrLyricFxKeywords.FX_MIST: {
+                // 晨雾：悬浮的细小微雾珠/水汽，近乎静止，仅随雾气缓慢横移
+                p.type = rnd.nextFloat() < 0.25f ? 1 : 0;
+                p.x = r(0, W);
+                p.y = scatter ? r(0.10f * H, 0.95f * H) : r(0.32f * H, 0.92f * H);
+                p.vx = r(6, 24) * d; p.vy = r(-8, 5) * d;
+                p.sway = r(12, 30) * d; p.swayFreq = r(0.28f, 0.85f); p.phase = r(0, 6.28f);
+                p.size = (p.type == 1 ? r(1.2f, 2.8f) : r(3.0f, 8.5f)) * d;
+                p.alpha = p.type == 1 ? r(0.18f, 0.38f) : r(0.10f, 0.26f);
+                p.maxLife = scatter ? r(4.0f, 9.5f) : 9.0f;
+                p.life = scatter ? r(0, p.maxLife * 0.55f) : 0f;
+                break;
+            }
             default:
                 p.on = false;
                 break;
@@ -1257,6 +1462,24 @@ public final class CyrLyricFxView extends View {
             case CyrLyricFxKeywords.FX_NEON:
                 emit(8.5f, dt, w, h);
                 break;
+            case CyrLyricFxKeywords.FX_SHADOW:
+                // 4.2.9：改为整片树冠叶影摇曳，不再发射零散飘落叶/浮尘
+                break;
+            case CyrLyricFxKeywords.FX_SUNSET:
+                // 4.3.2：日落的写实动态背景由底层 CyrSunsetBackdropView 绘制；叠层不发射粒子，避免盖住歌词与控件
+                break;
+            case CyrLyricFxKeywords.FX_EVENING_GLOW:
+                emit(7.0f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_DANDELION:
+                emit(4.6f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_MIST:
+                emit(5.2f, dt, w, h);
+                break;
+            case CyrLyricFxKeywords.FX_BIRD:
+            case CyrLyricFxKeywords.FX_MILKYWAY:
+                break;
             default:
                 break;
         }
@@ -1264,8 +1487,16 @@ public final class CyrLyricFxView extends View {
 
     // ------------------------------------------------------------ 绘制
 
+    @Override public void invalidate() {
+        super.invalidate();
+        // 4.1.2: 驱动底栏玻璃 RenderNode 每帧重录，使特效进入折射/色散采样
+        CyrGlassEmbed.requestRedraw(this);
+    }
+
     @Override protected void onDraw(Canvas canvas) {
-        if (!enabled || effect == CyrLyricFxKeywords.FX_NONE) return;
+        if (CyrGlassEmbed.shouldSkipStandalone()) return;
+        // 4.4.0：日落由底层 CyrSunsetBackdropView 独立绘制，本叠层不再做空重绘/空 invalidate，减少玻璃 RenderNode 重录
+        if (!enabled || effect == CyrLyricFxKeywords.FX_NONE || effect == CyrLyricFxKeywords.FX_SUNSET) return;
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
         float t = effectTime;
@@ -1303,6 +1534,44 @@ public final class CyrLyricFxView extends View {
         neonGrad = new LinearGradient(0f, 0f, w, h,
                 new int[]{0x45120528, 0x162B0A52, 0x2E001520},
                 new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+        // 4.2.6：真实大海（天空薄雾 + 远/中/近/前景四层水色渐变）
+        oceanSkyGrad = new LinearGradient(0f, 0f, 0f, h,
+                new int[]{0x0A0B2440, 0x204A9BC4, 0x2E63BCE0, 0x00000000},
+                new float[]{0f, 0.42f, 0.56f, 0.78f}, Shader.TileMode.CLAMP);
+        oceanFarGrad = new LinearGradient(0f, h * 0.54f, 0f, h,
+                new int[]{0x8C2E80B0, 0xB01B6898, 0xCC0D3A66},
+                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        oceanMidGrad = new LinearGradient(0f, h * 0.58f, 0f, h,
+                new int[]{0x9E2174A6, 0xC8155688, 0xD8092C54},
+                new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+        oceanNearGrad = new LinearGradient(0f, h * 0.68f, 0f, h,
+                new int[]{0xB0185E90, 0xCE104874, 0xDE072848},
+                new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP);
+        oceanForeGrad = new LinearGradient(0f, h * 0.80f, 0f, h,
+                new int[]{0xC00E3E68, 0xDE082B4E, 0xEC041A34},
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        // 4.2.8：半透明水体（地平线几乎全透，向近处渐深但不遮死背景）
+        oceanBodyGrad = new LinearGradient(0f, h * 0.585f, 0f, h,
+                new int[]{0x0874D2EA, 0x2A2FA6C8, 0x552080A8, 0x8E14547C, 0xB80B3154},
+                new float[]{0f, 0.12f, 0.42f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        // 纹理分区纵向蒙版（DST_IN）：远区在地平线处淡入、在中段淡出；近区从中段淡入、铺到底
+        oceanMaskFar = new LinearGradient(0f, h * 0.585f, 0f, h,
+                new int[]{0x00FFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x00FFFFFF},
+                new float[]{0f, 0.055f, 0.28f, 0.58f}, Shader.TileMode.CLAMP);
+        oceanMaskNear = new LinearGradient(0f, h * 0.585f, 0f, h,
+                new int[]{0x00FFFFFF, 0x00FFFFFF, 0xFFFFFFFF, 0xFFFFFFFF},
+                new float[]{0f, 0.20f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        // 4.2.6：日落天空（靛紫 → 玫红 → 橙金 → 地平线暖光）与暗色海面
+        sunsetSky = new LinearGradient(0f, 0f, 0f, h,
+                new int[]{0x5C14123A, 0x66501C62, 0x72B23A64, 0x7AEC6A4E, 0x66FF9A4A, 0x00FFC27A},
+                new float[]{0f, 0.24f, 0.42f, 0.54f, 0.63f, 0.70f}, Shader.TileMode.CLAMP);
+        sunsetSeaGrad = new LinearGradient(0f, h * 0.63f, 0f, h,
+                new int[]{0xB03A1A3E, 0xCC1E1230, 0xE60A0A1E},
+                new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP);
+        // 4.2.6：晚霞天空（深靛紫 → 紫罗兰 → 玫红 → 珊瑚 → 暖金余晖）
+        glowSky = new LinearGradient(0f, 0f, 0f, h,
+                new int[]{0x62120F3A, 0x70501A66, 0x80B23A72, 0x82FF5E7C, 0x66FF9E7A, 0x55FFC48A, 0x00FFD0A0},
+                new float[]{0f, 0.24f, 0.44f, 0.58f, 0.69f, 0.77f, 0.86f}, Shader.TileMode.CLAMP);
         // 4.0.75：月光夜景渐变（右上深蓝夜空 → 左下透明）
         moonSkyGrad = new LinearGradient(w, 0f, w * 0.25f, h,
                 new int[]{0x4A0A1330, 0x260A1330, 0x00000000},
@@ -1357,6 +1626,13 @@ public final class CyrLyricFxView extends View {
             }
             case CyrLyricFxKeywords.FX_OCEAN: {
                 ensureGradients(w, h);
+                ensureLightFxShaders();
+                if (oceanVariant == 1) {
+                    // 4.2.6：真实多峰海浪（Gerstner 波形 + 浪脊碎光 + 白色浪花）
+                    drawOceanRealistic(c, w, h, t);
+                    break;
+                }
+                // 旧版：保持原样——经典浅蓝渐变 + 两层正弦海浪（与新版随机交替播放，互不混合）
                 fill.setShader(oceanGrad);
                 c.drawRect(0f, h * 0.56f, w, h, fill);
                 fill.setShader(null);
@@ -1681,6 +1957,34 @@ public final class CyrLyricFxView extends View {
                 fill.setXfermode(null);
                 break;
             }
+            case CyrLyricFxKeywords.FX_SHADOW: {
+                drawShadowBackdrop(c, w, h, t);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_SUNSET: {
+                // 4.3.2：不再在本全屏叠层画整幅日落底图，否则会盖住歌词和播放控件；交给底层背景视图
+                break;
+            }
+            case CyrLyricFxKeywords.FX_EVENING_GLOW: {
+                drawEveningGlowBackdrop(c, w, h, t);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_DANDELION: {
+                drawDandelionBackdrop(c, w, h, t);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_MIST: {
+                drawMistBackdrop(c, w, h, t);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_BIRD: {
+                drawBirdBackdrop(c, w, h, t);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_MILKYWAY: {
+                drawMilkyWayBackdrop(c, w, h, t);
+                break;
+            }
             default:
                 break;
         }
@@ -1690,6 +1994,331 @@ public final class CyrLyricFxView extends View {
         stroke.setXfermode(null);
         fill.setAlpha(255);
         stroke.setAlpha(255);
+    }
+
+    // ------------------------------------------------------------ 4.4.0 新增自然特效：蒲公英 / 晨雾 / 飞鸟 / 银河
+
+    /** 4.4.0：新特效共用的一组单位径向渐变（只创建一次，不随每帧分配）。 */
+    private void ensureNatureShaders() {
+        if (natureShadersReady) return;
+        natureShadersReady = true;
+        dandelionSun = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x78FFF4C4, 0x42FFE08A, 0x18FFD060, 0x00FFD060},
+                new float[]{0f, 0.38f, 0.74f, 1f}, Shader.TileMode.CLAMP);
+        dandelionMeadow = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x5A76B45C, 0x3659964E, 0x16508A46, 0x00508A46},
+                new float[]{0f, 0.42f, 0.76f, 1f}, Shader.TileMode.CLAMP);
+        dandelionGlow = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x7CFFFDF2, 0x34FFFFFF, 0x00FFFFFF},
+                new float[]{0f, 0.40f, 1f}, Shader.TileMode.CLAMP);
+        dandelionBokeh = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x72FFE9A8, 0x34FFD870, 0x00FFD870},
+                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        mistBank = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x78E8EEF4, 0x42D8E2EC, 0x18D0DCE8, 0x00D0DCE8},
+                new float[]{0f, 0.40f, 0.76f, 1f}, Shader.TileMode.CLAMP);
+        mistBankCool = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x6CCAD8E6, 0x3AB6C8DC, 0x14A8BCD4, 0x00A8BCD4},
+                new float[]{0f, 0.40f, 0.76f, 1f}, Shader.TileMode.CLAMP);
+        mistLight = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x8CF2F8FF, 0x38E0ECF8, 0x00E0ECF8},
+                new float[]{0f, 0.44f, 1f}, Shader.TileMode.CLAMP);
+        birdSkyCool = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x3E7FB6D8, 0x2876A8CC, 0x1270A0C0, 0x0070A0C0},
+                new float[]{0f, 0.42f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        birdSkyWarm = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x4CFFD9A8, 0x34FFC08A, 0x18FFAE78, 0x00FFAE78},
+                new float[]{0f, 0.42f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        birdSun = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x92FFF8E0, 0x48FFE2A8, 0x18FFD080, 0x00FFD080},
+                new float[]{0f, 0.34f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        birdCloud = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x44FFFFFF, 0x24F8F4EE, 0x10F8F4EE, 0x00F8F4EE},
+                new float[]{0f, 0.42f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        milkyCore = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x76E8E0FF, 0x46B9A8FF, 0x1E7E74D8, 0x007E74D8},
+                new float[]{0f, 0.36f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        milkyCoreCool = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x629AD4FF, 0x3476A8F0, 0x165070C8, 0x005070C8},
+                new float[]{0f, 0.38f, 0.74f, 1f}, Shader.TileMode.CLAMP);
+        milkyNebulaRose = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x44FF8AC8, 0x1EFF6EB0, 0x00FF6EB0},
+                new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+        milkyNebulaBlue = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x426AA8FF, 0x1E4C88E8, 0x004C88E8},
+                new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+        milkyDust = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xB8040614, 0x74040614, 0x28040614, 0x00040614},
+                new float[]{0f, 0.42f, 0.76f, 1f}, Shader.TileMode.CLAMP);
+    }
+
+    /** 银河：固定种子的 128 颗星（沿银道带分布，含少量暖金/蓝白亮星），位置不变只随 t 闪烁。 */
+    private void ensureMilkyWayStars() {
+        if (mwStarsReady) return;
+        mwStarsReady = true;
+        Random r = new Random(20270102L);
+        for (int i = 0; i < MW_STAR_N; i++) {
+            float u = r.nextFloat() * 1.46f - 0.23f;
+            // 三个均匀随机数相加近似高斯，让星点集中在银道带中线附近
+            float g = (r.nextFloat() + r.nextFloat() + r.nextFloat() - 1.5f);
+            float spread = g * 0.105f;
+            float bx = u;
+            float by = 0.86f - 0.70f * u;
+            // 银道方向 (1, -0.70)，法线方向 (0.70, 1) 归一化后近似 (0.573, 0.819)
+            float x = bx + 0.573f * spread;
+            float y = by + 0.819f * spread;
+            x = x - (float) Math.floor(x);
+            y = y - (float) Math.floor(y);
+            mwStarX[i] = x;
+            mwStarY[i] = y;
+            mwStarPhase[i] = r.nextFloat() * 6.2832f;
+            mwStarSize[i] = 0.65f + (float) Math.pow(r.nextFloat(), 3.0) * 3.15f;
+            int kind = r.nextInt(3);
+            mwStarKind[i] = kind;
+            mwStarColor[i] = kind == 1 ? 0xFFFFE2B4 : (kind == 2 ? 0xFFB9C8FF : 0xFFEAF2FF);
+        }
+    }
+
+    /** 蒲公英：逆光金绿草甸 + 柔和太阳光 + 底部草叶剪影（粒子层再画带冠毛的蒲公英种子）。 */
+    private void drawDandelionBackdrop(Canvas c, int w, int h, float t) {
+        ensureNatureShaders();
+        float d = density;
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setXfermode(null);
+        fill.setColor(0x10FFF0B8);
+        c.drawRect(0f, 0f, w, h, fill);
+        fill.setColor(0xFFFFFFFF);
+        fill.setXfermode(xferAdd);
+        float breath = 0.78f + 0.08f * (float) Math.sin(t * 0.72f);
+        drawUnitGlow(c, dandelionSun, w * 0.17f, h * 0.10f, w * 0.70f, h * 0.36f, breath);
+        drawUnitGlow(c, dandelionSun, w * 0.86f, h * 0.20f, w * 0.40f, h * 0.22f, 0.34f);
+        fill.setXfermode(null);
+        drawUnitGlow(c, dandelionMeadow, w * 0.50f, h * 1.04f, w * 0.98f, h * 0.42f, 0.68f);
+        drawUnitGlow(c, dandelionMeadow, w * 0.08f, h * 0.98f, w * 0.56f, h * 0.30f, 0.36f);
+        // 草丛间漏出的逆光圆斑
+        for (int i = 0; i < 8; i++) {
+            float x = w * (0.11f + 0.108f * i) + (float) Math.sin(t * 0.55f + i * 1.7f) * w * 0.012f;
+            float y = h * (0.22f + 0.085f * (i % 4)) + (float) Math.cos(t * 0.47f + i * 1.1f) * h * 0.010f;
+            float r = (18f + 5.5f * (i % 4)) * d;
+            float a = 0.18f + 0.10f * (float) Math.sin(t * 0.8f + i * 1.3f);
+            drawUnitGlow(c, dandelionBokeh, x, y, r, r, a);
+        }
+        // 底部两侧草叶剪影（只占底部边缘，不遮控制按钮）
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeJoin(Paint.Join.ROUND);
+        for (int i = 0; i < 14; i++) {
+            boolean leftSide = i < 7;
+            int k = leftSide ? i : i - 7;
+            float x = leftSide ? w * (0.01f + 0.026f * k) : w * (0.99f - 0.026f * k);
+            float len = h * (0.070f + 0.015f * (k % 4));
+            float sway = (float) Math.sin(t * 1.15f + i * 0.8f) * len * 0.10f;
+            stroke.setColor(withAlpha(0xFF3E7A45, 0.20f + 0.05f * (k % 3)));
+            stroke.setStrokeWidth(Math.max(1.2f * d, 2.0f * d));
+            path.reset();
+            path.moveTo(x, h * 1.01f);
+            path.quadTo(x + sway * 0.35f, h * 1.01f - len * 0.55f, x + sway, h * 1.01f - len);
+            c.drawPath(path, stroke);
+        }
+    }
+
+    /** 晨雾：多层半透明雾气团沿水平缓慢漂移，冷灰蓝为主、顶部带一点清晨天光。 */
+    private void drawMistBackdrop(Canvas c, int w, int h, float t) {
+        ensureNatureShaders();
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setXfermode(null);
+        fill.setColor(0x1A3B4856);
+        c.drawRect(0f, 0f, w, h, fill);
+        fill.setColor(0xFFFFFFFF);
+        fill.setXfermode(xferAdd);
+        drawUnitGlow(c, mistLight, w * 0.70f, h * 0.03f, w * 0.78f, h * 0.34f,
+                0.25f + 0.04f * (float) Math.sin(t * 0.42f));
+        drawUnitGlow(c, mistLight, w * 0.16f, h * 0.14f, w * 0.46f, h * 0.20f, 0.12f);
+        fill.setXfermode(null);
+        // 8 层大雾团：越往下越厚，但透明度都克制，保证歌词可读
+        for (int i = 0; i < 8; i++) {
+            float ry = h * (0.042f + 0.026f * ((i * 3) % 4) / 3f);
+            float y = h * (0.14f + 0.105f * i) + (float) Math.sin(t * 0.22f + i * 1.7f) * h * 0.016f;
+            float cx = w * 0.5f
+                    + (float) Math.sin(t * (0.080f + 0.016f * i) + i * 1.31f) * w * 0.37f
+                    + w * 0.075f * (float) Math.cos(i * 2.1f);
+            float rx = w * (0.46f + 0.11f * ((i * 5) % 3));
+            float a = (0.23f + 0.12f * ((i * 7) % 4) / 3f)
+                    * (0.88f + 0.12f * (float) Math.sin(t * 0.33f + i));
+            drawUnitGlow(c, (i & 1) == 0 ? mistBank : mistBankCool, cx, y, rx, ry, a);
+        }
+        // 上方几条更薄、更长的雾丝
+        for (int i = 0; i < 5; i++) {
+            float x = w * (0.15f + 0.20f * i) + (float) Math.sin(t * 0.12f + i * 1.9f) * w * 0.14f;
+            float y = h * (0.27f + 0.125f * i) + (float) Math.cos(t * 0.18f + i * 0.7f) * h * 0.012f;
+            drawUnitGlow(c, mistBank, x, y, w * 0.30f, h * 0.026f,
+                    0.26f + 0.08f * (float) Math.sin(t * 0.41f + i * 1.2f));
+        }
+    }
+
+    /** 飞鸟：柔和清晨/黄昏天空 + 低空暖阳光 + 三群排成 V 字/人字的海鸥剪影横掠。 */
+    private void drawBirdBackdrop(Canvas c, int w, int h, float t) {
+        ensureNatureShaders();
+        ensureSoftShaders();
+        float d = density;
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setXfermode(null);
+        fill.setColor(0x1CFFEAD0);
+        c.drawRect(0f, 0f, w, h, fill);
+        fill.setColor(0xFFFFFFFF);
+        drawUnitGlow(c, birdSkyCool, w * 0.28f, h * 0.02f, w * 0.92f, h * 0.48f, 0.54f);
+        drawUnitGlow(c, birdSkyWarm, w * 0.72f, h * 0.80f, w * 0.96f, h * 0.48f, 0.48f);
+        float sunPulse = 0.62f + 0.06f * (float) Math.sin(t * 0.82f);
+        drawUnitGlow(c, birdSun, w * 0.76f, h * 0.44f, w * 0.38f, h * 0.16f, sunPulse);
+        drawUnitGlow(c, birdSun, w * 0.76f, h * 0.44f, w * 0.11f, h * 0.060f, 0.82f);
+        // 远处柔和云带
+        float c1 = (float) Math.sin(t * 0.075f);
+        float c2 = (float) Math.sin(t * 0.062f + 1.2f);
+        drawUnitGlow(c, cloudPuff, w * 0.32f + c1 * w * 0.025f, h * 0.30f, w * 0.36f, h * 0.052f, 0.32f);
+        drawUnitGlow(c, cloudPuff, w * 0.74f - c2 * w * 0.022f, h * 0.55f, w * 0.30f, h * 0.044f, 0.26f);
+        drawUnitGlow(c, cloudPuff, w * 0.19f, h * 0.65f, w * 0.27f, h * 0.036f, 0.20f);
+        // 三群飞鸟：近景 7 只，中景 6 只，远景 5 只
+        for (int f = 0; f < 3; f++) {
+            float dir = f == 1 ? -1f : 1f;
+            float speed = (f == 0 ? 46f : (f == 1 ? 35f : 25f)) * d;
+            float span = w + 260f * d;
+            float raw = (t * speed + w * (0.64f + 0.19f * f)) % span;
+            if (raw < 0f) raw += span;
+            float cx = raw - 130f * d;
+            if (dir < 0f) cx = w - cx;
+            float cy = h * (0.24f + 0.085f * f) + (float) Math.sin(t * 0.33f + f * 1.9f) * h * 0.024f;
+            float baseSize = (f == 0 ? 15f : (f == 1 ? 11.5f : 8.5f)) * d;
+            int count = 7 - f;
+            for (int j = 0; j < count; j++) {
+                float side = j == 0 ? 0f : ((j & 1) == 1 ? -1f : 1f);
+                int row = (j + 1) / 2;
+                float offBack = row * baseSize * 2.55f;
+                float offSide = side * row * baseSize * 1.85f
+                        + (float) Math.sin(t * 0.8f + j * 2.3f + f) * baseSize * 0.50f;
+                float bx = cx - dir * offBack;
+                float by = cy + offSide + (float) Math.sin(t * 1.2f + j * 1.1f) * baseSize * 0.28f;
+                float sz = baseSize * (0.82f + 0.18f * (float) Math.sin(j * 1.7f + f));
+                float flap = (float) Math.sin(t * (f == 0 ? 5.0f : 5.7f) + j * 1.35f + f * 2.1f);
+                float alpha = (f == 0 ? 0.78f : (f == 1 ? 0.66f : 0.54f))
+                        * (0.90f + 0.10f * (float) Math.cos(t * 1.1f + j));
+                drawBirdShape(c, bx, by, sz, flap, alpha, dir);
+            }
+        }
+    }
+
+    /** 4.4.0：海鸥/飞鸟剪影。大鸟用两片弯曲翼面 + 小身体，小鸟用两段弧线，扇翅由 flap(-1..1) 驱动。 */
+    private void drawBirdShape(Canvas c, float x, float y, float sz, float flap, float alpha, float dir) {
+        if (alpha <= 0.01f || sz <= 0.1f) return;
+        float d = density;
+        float tipY = -sz * (0.28f + 0.40f * flap);
+        float midY = -sz * (0.02f + 0.10f * flap);
+        c.save();
+        c.translate(x, y);
+        c.scale(dir, 1f);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setXfermode(null);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setShader(null);
+        stroke.setXfermode(null);
+        if (sz < 10f * d) {
+            stroke.setColor(withAlpha(0xFF241E2A, alpha * 0.92f));
+            stroke.setStrokeWidth(Math.max(1.25f * d, sz * 0.15f));
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+            path.reset();
+            path.moveTo(-sz * 1.05f, tipY);
+            path.quadTo(-sz * 0.45f, midY, 0f, 0f);
+            path.quadTo(sz * 0.45f, midY, sz * 1.05f, tipY);
+            c.drawPath(path, stroke);
+            c.restore();
+            return;
+        }
+        // 左翼
+        path.reset();
+        path.moveTo(0f, 0f);
+        path.quadTo(-sz * 0.50f, tipY * 0.55f + midY * 0.30f, -sz * 1.08f, tipY);
+        path.quadTo(-sz * 0.52f, tipY * 0.54f + midY * 0.45f + sz * 0.10f, -sz * 0.06f, sz * 0.16f);
+        path.close();
+        fill.setColor(withAlpha(0xFF241D29, alpha));
+        c.drawPath(path, fill);
+        // 右翼
+        path.reset();
+        path.moveTo(0f, 0f);
+        path.quadTo(sz * 0.50f, tipY * 0.55f + midY * 0.30f, sz * 1.08f, tipY);
+        path.quadTo(sz * 0.52f, tipY * 0.54f + midY * 0.45f + sz * 0.10f, sz * 0.06f, sz * 0.16f);
+        path.close();
+        c.drawPath(path, fill);
+        // 小身体/尾
+        c.drawOval(-sz * 0.105f, -sz * 0.06f, sz * 0.105f, sz * 0.34f, fill);
+        // 翼上缘暖色逆光边
+        stroke.setColor(withAlpha(0xFFFFD9B0, alpha * 0.26f));
+        stroke.setStrokeWidth(Math.max(0.75f * d, sz * 0.055f));
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        path.reset();
+        path.moveTo(-sz * 0.90f, tipY * 0.90f);
+        path.quadTo(-sz * 0.38f, midY * 0.65f, 0f, -sz * 0.03f);
+        path.quadTo(sz * 0.38f, midY * 0.65f, sz * 0.90f, tipY * 0.90f);
+        c.drawPath(path, stroke);
+        c.restore();
+    }
+
+    /** 银河：斜贯画面的银白/蓝紫光带 + 暗尘埃带 + 128 颗闪烁星点（全部程序化固定布局）。 */
+    private void drawMilkyWayBackdrop(Canvas c, int w, int h, float t) {
+        ensureNatureShaders();
+        ensureMilkyWayStars();
+        ensureStarShaders();
+        float d = density;
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setXfermode(null);
+        fill.setColor(0x33050A20);
+        c.drawRect(0f, 0f, w, h, fill);
+        fill.setColor(0xFFFFFFFF);
+        c.save();
+        c.translate(w * 0.50f, h * 0.50f);
+        c.rotate(-36f);
+        drawUnitGlow(c, milkyCore, 0f, 0f, w * 0.95f, h * 0.135f, 0.56f);
+        drawUnitGlow(c, milkyCoreCool, -w * 0.08f, 0f, w * 0.70f, h * 0.095f, 0.44f);
+        drawUnitGlow(c, milkyCore, w * 0.12f, 0f, w * 0.48f, h * 0.075f, 0.42f);
+        drawUnitGlow(c, milkyNebulaRose, -w * 0.22f, -h * 0.02f, w * 0.30f, h * 0.055f, 0.46f);
+        drawUnitGlow(c, milkyNebulaBlue, w * 0.30f, h * 0.015f, w * 0.34f, h * 0.060f, 0.42f);
+        fill.setXfermode(xferAdd);
+        drawUnitGlow(c, milkyCore, w * 0.03f, 0f, w * 0.30f, h * 0.032f,
+                0.36f + 0.05f * (float) Math.sin(t * 0.65f));
+        fill.setXfermode(null);
+        // 暗尘埃带：在亮带内部切出层次，不发灰
+        for (int k = 0; k < 5; k++) {
+            float u = -0.34f + 0.17f * k;
+            drawUnitGlow(c, milkyDust, w * u, h * ((k & 1) == 0 ? -0.015f : 0.018f),
+                    w * 0.30f, h * 0.014f, 0.36f);
+        }
+        c.restore();
+        // 星点：固定位置，按相位闪烁
+        fill.setXfermode(xferAdd);
+        for (int i = 0; i < MW_STAR_N; i++) {
+            float x = mwStarX[i] * w;
+            float y = mwStarY[i] * h;
+            float tw = 0.55f + 0.45f * (float) Math.sin(t * (1.1f + 0.27f * (i % 5)) + mwStarPhase[i]);
+            float a = 0.30f + 0.70f * tw;
+            float sz = mwStarSize[i] * d;
+            int kind = mwStarKind[i];
+            Shader glow = kind == 1 ? starWarmGlow : starCoolGlow;
+            if (mwStarSize[i] > 2.05f) {
+                drawUnitGlow(c, glow, x, y, sz * 5.2f, sz * 5.2f, a * 0.34f);
+                drawUnitGlow(c, starWhite, x, y, sz * 0.85f, sz * 0.85f, a * 0.95f);
+                drawSparkle(c, x, y, sz * 1.85f, 0f, withAlpha(0xFFFFFFFF, a * 0.34f));
+            } else {
+                drawSparkle(c, x, y, sz * 1.55f, 0f, withAlpha(mwStarColor[i], a * 0.90f));
+                if (sz > 1.35f) {
+                    drawUnitGlow(c, glow, x, y, sz * 2.4f, sz * 2.4f, a * 0.26f);
+                }
+            }
+        }
+        fill.setXfermode(null);
     }
 
     private void drawWave(Canvas c, int w, int h, float t, float baseFrac,
@@ -1712,6 +2341,839 @@ public final class CyrLyricFxView extends View {
         stroke.setStrokeWidth(1.4f * density);
         c.drawPath(path2, stroke);
         fill.setStyle(Paint.Style.FILL);
+    }
+
+    // ------------------------------------------------------------ 4.2.6 真实光影场景
+    /** 加载 assets/cyr_fx 下的三张纹理（表面水纹 / 焦散光网 / 真实泡沫）；失败则回退纯渐变。 */
+    private void ensureOceanTextureShaders() {
+        if (oceanTexTried) return;
+        oceanTexTried = true;
+        try {
+            android.content.res.AssetManager am = getContext().getAssets();
+            BitmapFactory.Options opt = new BitmapFactory.Options();
+            opt.inScaled = false;
+            opt.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            // 4.2.9：Android 13 以下回退路径也改用新版有机泡沫/折射焦散贴图，不再使用旧版噪点水面图
+            oceanSurfaceShader = null;
+            oceanCausticBmp = decodeOceanTex(am, "cyr_fx/ocean_caustic_flow.png", opt);
+            if (oceanCausticBmp != null) {
+                oceanCausticShader = new BitmapShader(oceanCausticBmp,
+                        Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            }
+            oceanFoamBmp = decodeOceanTex(am, "cyr_fx/ocean_foam_swirl.png", opt);
+            if (oceanFoamBmp != null) {
+                oceanFoamShader = new BitmapShader(oceanFoamBmp,
+                        Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Bitmap decodeOceanTex(android.content.res.AssetManager am, String path,
+                                         BitmapFactory.Options opt) {
+        InputStream in = null;
+        try {
+            in = am.open(path);
+            return BitmapFactory.decodeStream(in, null, opt);
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+
+    /**
+     * 4.2.8 新版大海：单块连续透视海面（不是叠起来的 5 层色块）。
+     * - 水体用半透明渐变，背景和界面能透过来；
+     * - 真实水面/焦散/泡沫三张位图纹理整体铺在同一个裁剪面内，各自滚动，不形成横向分层；
+     * - 波场用共享世界坐标的多分量波函数，在所有深度行上求同一个波面：
+     *   波峰随相位向近处推进，横向波长从远到近逐渐变大，整片海面动态连贯；
+     * - 每行按波面法线朝向逐段提亮（Additive 镜面反光），浪尖叠真实泡沫。
+     */
+    private void drawOceanRealistic(Canvas c, int w, int h, float t) {
+        float d = density;
+        ensureGradients(w, h);
+        ensureLightFxShaders();
+        float hy = h * 0.585f;
+        float seaH = h - hy;
+
+        // 4.3.0：新版大海改用写实海浪纹理 + 64x64 连续网格波场变形（全 Android 版本一致）
+        if (!oceanGlTried) {
+            oceanGlTried = true;
+            try {
+                oceanGlShader = CyrOceanShader.create(getContext().getAssets());
+            } catch (Throwable ignored) {
+                oceanGlShader = null;
+            }
+        }
+        if (oceanGlShader != null) {
+            try {
+                fill.setStyle(Paint.Style.FILL);
+                fill.setXfermode(null);
+                fill.setShader(oceanSkyGrad);
+                fill.setAlpha(255);
+                c.drawRect(0f, 0f, w, hy + 2f * d, fill);
+                fill.setShader(null);
+                fill.setXfermode(xferAdd);
+                float hb = 0.90f + 0.10f * (float) Math.sin(t * 0.8f);
+                drawUnitGlow(c, oceanHorizonGlow, w * 0.50f, hy, w * 0.92f, h * 0.085f, 0.34f * hb);
+                drawUnitGlow(c, oceanHorizonGlow, w * 0.22f, hy - 10f * d, w * 0.52f, h * 0.045f, 0.14f * hb);
+                fill.setXfermode(null);
+                CyrOceanShader.draw(oceanGlShader, c, w, h, hy, seaH, t);
+                // 海平线薄雾收边
+                fill.setXfermode(xferAdd);
+                fill.setStyle(Paint.Style.FILL);
+                drawUnitGlow(c, oceanHorizonGlow, w * 0.50f, hy + 2f * d, w * 0.78f, 14f * d, 0.22f * hb);
+                drawUnitGlow(c, oceanHorizonGlow, w * 0.18f, hy + 4f * d, w * 0.45f, 10f * d, 0.10f);
+                fill.setXfermode(null);
+                fill.setShader(null);
+                fill.setAlpha(255);
+                stroke.setShader(null);
+                stroke.setAlpha(255);
+                stroke.setStyle(Paint.Style.STROKE);
+                return;
+            } catch (Throwable ignored) {
+                oceanGlShader = null;
+            }
+        }
+
+        ensureOceanTextureShaders();
+
+        // 1) 海平线上方的薄雾（无硬边、低透明度）
+        fill.setStyle(Paint.Style.FILL);
+        fill.setXfermode(null);
+        fill.setShader(oceanSkyGrad);
+        fill.setAlpha(255);
+        c.drawRect(0f, 0f, w, hy + 2f * d, fill);
+        fill.setShader(null);
+        fill.setXfermode(xferAdd);
+        float hb = 0.90f + 0.10f * (float) Math.sin(t * 0.8f);
+        drawUnitGlow(c, oceanHorizonGlow, w * 0.50f, hy, w * 0.92f, h * 0.085f, 0.34f * hb);
+        drawUnitGlow(c, oceanHorizonGlow, w * 0.22f, hy - 10f * d, w * 0.52f, h * 0.045f, 0.14f * hb);
+        fill.setXfermode(null);
+
+        // 2) 连续海面路径（远处只有很细的起伏，避免一条硬直线把画面切开）
+        buildOceanSurfacePath(path, w, h, t, hy);
+
+        // 3) 半透明水体底色
+        fill.setShader(oceanBodyGrad);
+        fill.setAlpha(255);
+        c.drawPath(path, fill);
+        fill.setShader(null);
+
+        c.save();
+        c.clipPath(path);
+
+        // 4-5) 真实纹理分区：远区（密/小）与近区（大/疏）各在 saveLayer 内铺表面水纹+焦散光网+泡沫，
+        //      再用纵向渐变蒙版 DST_IN 交叉淡入淡出——既有透视缩放，又没有任何横向分层硬边。
+        drawOceanTextureZone(c, w, h, t, hy, seaH, false);
+        drawOceanTextureZone(c, w, h, t, hy, seaH, true);
+
+        // 6) 连续透视波场：同一个世界空间波面在各深度行的投影与反光（核心动态）
+        drawOceanWaveField(c, w, h, t, hy, seaH);
+
+        // 8) 海面中央的天空反光碎金（半透明小高光，不遮背景）
+        fill.setXfermode(xferAdd);
+        for (int i = 0; i < 9; i++) {
+            float fi = i;
+            float yy = hy + seaH * (0.045f + fi * 0.098f);
+            if (yy > h * 0.99f) break;
+            float xx = w * (0.53f + 0.02f * (float) Math.sin(i * 1.7f))
+                    + (float) Math.sin(t * 1.25f + fi * 1.63f) * w * (0.012f + 0.006f * fi);
+            float aa = 0.24f / (1f + fi * 0.30f)
+                    * (0.62f + 0.38f * (float) Math.sin(t * 2.1f + fi * 1.3f));
+            drawUnitGlow(c, oceanGlint, xx, yy, w * (0.022f + 0.018f * fi),
+                    (1.0f + 0.55f * fi) * d, aa);
+        }
+        c.restore();
+
+        // 9) 海平线薄雾 / 潮光（收边柔和，让海与上方内容自然接上）
+        fill.setXfermode(xferAdd);
+        fill.setStyle(Paint.Style.FILL);
+        drawUnitGlow(c, oceanHorizonGlow, w * 0.50f, hy + 2f * d, w * 0.78f, 14f * d, 0.24f * hb);
+        drawUnitGlow(c, oceanHorizonGlow, w * 0.18f, hy + 4f * d, w * 0.45f, 10f * d, 0.12f);
+        fill.setXfermode(null);
+        fill.setShader(null);
+        fill.setAlpha(255);
+        stroke.setShader(null);
+        stroke.setAlpha(255);
+        stroke.setStyle(Paint.Style.STROKE);
+    }
+
+    /** 海面顶部轮廓：只带极小的远处起伏，不是水平硬切线。 */
+    private void buildOceanSurfacePath(Path p, int w, int h, float t, float hy) {
+        float d = density;
+        p.reset();
+        int n = 28;
+        for (int i = 0; i <= n; i++) {
+            float x = w * i / n;
+            float ph = x / w * 6.2831855f;
+            float y = hy + (0.85f * (float) Math.sin(ph * 2.3f - t * 0.75f)
+                    + 0.55f * (float) Math.sin(ph * 5.1f + t * 1.05f)) * d;
+            if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
+        }
+        p.lineTo(w, h * 1.02f);
+        p.lineTo(0f, h * 1.02f);
+        p.close();
+    }
+
+    /** 计算世界空间波面某一点的 (高度, 横向斜率)。所有行共用同一波场，动态连贯不跳层。 */
+    private static float oceanWaveHeight(float u, float v, float t) {
+        float ph = -0.72f * t;
+        float h = 1.00f * (float) Math.sin(2.8f * u + 1.9f * v + ph * 1.9f + 0.30f)
+                + 0.55f * (float) Math.sin(-1.7f * u + 2.8f * v + ph * 2.4f + 1.90f)
+                + 0.30f * (float) Math.sin(5.1f * u + 4.2f * v + ph * 3.1f + 4.20f)
+                + 0.42f * (float) Math.sin(1.1f * u + 5.5f * v + ph * 3.4f + 2.60f)
+                + 0.14f * (float) Math.sin(-7.4f * u + 8.0f * v + ph * 4.3f + 5.00f);
+        return h * 0.4149f; // 归一化（1+0.55+0.30+0.42+0.14=2.41）
+    }
+
+    private static float oceanWaveSlopeU(float u, float v, float t) {
+        float ph = -0.72f * t;
+        return 0.4149f * (
+                2.8f * 1.00f * (float) Math.cos(2.8f * u + 1.9f * v + ph * 1.9f + 0.30f)
+                - 1.7f * 0.55f * (float) Math.cos(-1.7f * u + 2.8f * v + ph * 2.4f + 1.90f)
+                + 5.1f * 0.30f * (float) Math.cos(5.1f * u + 4.2f * v + ph * 3.1f + 4.20f)
+                + 1.1f * 0.42f * (float) Math.cos(1.1f * u + 5.5f * v + ph * 3.4f + 2.60f)
+                - 7.4f * 0.14f * (float) Math.cos(-7.4f * u + 8.0f * v + ph * 4.3f + 5.00f));
+    }
+
+    /**
+     * 单个深度区的纹理层（saveLayer + 纵向 DST_IN 蒙版）：
+     * 把真实水面贴图、焦散折射贴图和真实泡沫贴图按该区的透视尺度与漂移速度画进离屏层，
+     * 再用 oceanMaskFar / oceanMaskNear 做平滑淡入淡出，远区与近区交叉过渡，没有横向硬边。
+     */
+    private void drawOceanTextureZone(Canvas c, int w, int h, float t, float hy, float seaH,
+                                      boolean nearZone) {
+        float d = density;
+        float top = nearZone ? hy + seaH * 0.16f : hy;
+        c.saveLayer(0f, top, w, h, null);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setColor(0xFFFFFFFF);
+        fill.setAlpha(255);
+        fill.setXfermode(null);
+
+        if (!nearZone) {
+            // 远区：更密更小，靠近地平线只留淡淡水色纹理
+            if (oceanSurfaceShader != null) {
+                float tw = w * 0.52f, th = tw * 0.36f;
+                setOceanTexMatrix(oceanSurfaceShader, tw, th, -t * 12f * d, hy + t * 8f * d);
+                fill.setShader(oceanSurfaceShader);
+                fill.setAlpha(56);
+                c.drawRect(0f, hy, w, h, fill);
+            }
+            if (oceanCausticShader != null) {
+                float tw = w * 0.34f, th = tw * 0.36f;
+                setOceanTexMatrix(oceanCausticShader, tw, th, -t * 9f * d, hy + t * 6f * d);
+                fill.setXfermode(xferAdd);
+                fill.setShader(oceanCausticShader);
+                fill.setAlpha(74);
+                c.drawRect(0f, hy, w, h, fill);
+                float tw2 = w * 0.60f, th2 = tw2 * 0.40f;
+                setOceanTexMatrix(oceanCausticShader, tw2, th2, t * 6f * d, hy - t * 5f * d);
+                fill.setAlpha(46);
+                c.drawRect(0f, hy, w, h, fill);
+                fill.setXfermode(null);
+            }
+            if (oceanFoamShader != null) {
+                float tw = w * 0.42f, th = tw * 0.36f;
+                setOceanTexMatrix(oceanFoamShader, tw, th, -t * 18f * d, hy + t * 10f * d);
+                fill.setXfermode(xferAdd);
+                fill.setShader(oceanFoamShader);
+                fill.setAlpha(24);
+                c.drawRect(0f, hy, w, h, fill);
+                fill.setXfermode(null);
+            }
+        } else {
+            // 近区：更大更舒展，接近镜头的水面纹理与焦散
+            if (oceanSurfaceShader != null) {
+                float tw = w * 1.05f, th = tw * 0.42f;
+                setOceanTexMatrix(oceanSurfaceShader, tw, th, -t * 28f * d, hy + t * 20f * d);
+                fill.setShader(oceanSurfaceShader);
+                fill.setAlpha(46);
+                c.drawRect(0f, hy, w, h, fill);
+            }
+            if (oceanCausticShader != null) {
+                float tw = w * 0.82f, th = tw * 0.42f;
+                setOceanTexMatrix(oceanCausticShader, tw, th, -t * 17f * d, hy + t * 13f * d);
+                fill.setXfermode(xferAdd);
+                fill.setShader(oceanCausticShader);
+                fill.setAlpha(76);
+                c.drawRect(0f, hy, w, h, fill);
+                float tw2 = w * 1.42f, th2 = tw2 * 0.48f;
+                setOceanTexMatrix(oceanCausticShader, tw2, th2, t * 11f * d, hy - t * 9f * d);
+                fill.setAlpha(46);
+                c.drawRect(0f, hy, w, h, fill);
+                fill.setXfermode(null);
+            }
+            if (oceanFoamShader != null) {
+                float tw = w * 0.96f, th = tw * 0.42f;
+                setOceanTexMatrix(oceanFoamShader, tw, th, -t * 38f * d, hy + t * 26f * d);
+                fill.setXfermode(xferAdd);
+                fill.setShader(oceanFoamShader);
+                fill.setAlpha(26);
+                c.drawRect(0f, hy, w, h, fill);
+                fill.setXfermode(null);
+            }
+        }
+
+        // DST_IN 纵向蒙版：让本区纹理平滑淡入/淡出
+        fill.setShader(nearZone ? oceanMaskNear : oceanMaskFar);
+        fill.setXfermode(xferDstIn);
+        fill.setAlpha(255);
+        c.drawRect(0f, hy, w, h, fill);
+        fill.setXfermode(null);
+        fill.setShader(null);
+        c.restore();
+    }
+
+    private void setOceanTexMatrix(BitmapShader shader, float tileW, float tileH,
+                                   float tx, float ty) {
+        oceanTexMatrix.reset();
+        oceanTexMatrix.setScale(Math.max(1f, tileW) / 512f, Math.max(1f, tileH) / 512f);
+        oceanTexMatrix.postTranslate(tx, ty);
+        shader.setLocalMatrix(oceanTexMatrix);
+    }
+
+    /**
+     * 连续波面反光绘制：
+     * 从远到近取 19 个深度行，每行都采样同一个世界空间波函数，按透视变疏/振幅变大；
+     * 斜率朝向光线的区段画成 Additive 软光+细亮线，浪尖叠泡沫光团。
+     */
+    private void drawOceanWaveField(Canvas c, int w, int h, float t, float hy, float seaH) {
+        float d = density;
+        final int rows = 26;
+        float step = Math.max(4.2f * d, w / 150f);
+        int n = Math.min(198, Math.max(24, (int) (w / step)));
+
+        fill.setStyle(Paint.Style.FILL);
+        fill.setXfermode(xferAdd);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setShader(null);
+
+        for (int r = 0; r < rows; r++) {
+            float pf = rows > 1 ? (float) r / (rows - 1) : 1f;
+            float p = (float) Math.pow(pf, 1.45f);        // 远处行距密、近处行距疏
+            float rowY = hy + seaH * p;
+            if (rowY > h + 4f * d) break;
+
+            float v = 0.30f + 4.60f * p;
+            float worldW = 5.60f * (1f - 0.78f * p);      // 远处横向可视世界宽度更大 → 更多波纹
+            float uStepPerX = worldW / w;
+            float ampPx = (1.0f + 32f * (float) Math.pow(p, 1.45f)) * d;
+            float rowVis = 0.16f + 0.84f * p;
+            if (p < 0.035f) rowVis *= 0.55f;
+
+            oceanWaveAux.reset();
+            float prevX = 0f;
+            for (int i = 0; i <= n; i++) {
+                float x = w * i / n;
+                float u = (x / w - 0.5f) * worldW;
+                float hh = oceanWaveHeight(u, v, t);
+                float y = rowY - hh * ampPx;
+                oceanRowY[i] = y;
+                oceanRowH[i] = hh;
+                if (i == 0) oceanWaveAux.moveTo(x, y); else oceanWaveAux.lineTo(x, y);
+                prevX = x;
+            }
+
+            // 整条波面的柔光起伏（很淡，提供连续水体体积感）
+            stroke.setColor(withAlpha(0xCFEAFF, 0.075f * rowVis));
+            stroke.setStrokeWidth(Math.max(2.0f * d, ampPx * 0.52f));
+            c.drawPath(oceanWaveAux, stroke);
+
+            // 细分明暗段：朝光坡面分三档提亮，背光坡面用深蓝压暗（同一波场的连续明暗，不是分层色块）
+            path2.reset();
+            boltMain.reset();
+            boltBranch.reset();
+            oceanWaveDark.reset();
+            for (int i = 0; i < n; i++) {
+                float x0 = w * i / n;
+                float x1 = w * (i + 1) / n;
+                float xm = (x0 + x1) * 0.5f;
+                float um = (xm / w - 0.5f) * worldW;
+                float hm = oceanWaveHeight(um, v, t);
+                float slopeU = oceanWaveSlopeU(um, v, t);
+                float lit = -slopeU + 0.22f * hm;
+                if (lit < -0.28f) {
+                    oceanWaveDark.moveTo(x0, oceanRowY[i]);
+                    oceanWaveDark.lineTo(x1, oceanRowY[i + 1]);
+                } else if (lit > 0.05f) {
+                    if (lit > 1.25f) {
+                        boltBranch.moveTo(x0, oceanRowY[i]);
+                        boltBranch.lineTo(x1, oceanRowY[i + 1]);
+                    } else if (lit > 0.55f) {
+                        boltMain.moveTo(x0, oceanRowY[i]);
+                        boltMain.lineTo(x1, oceanRowY[i + 1]);
+                    } else {
+                        path2.moveTo(x0, oceanRowY[i]);
+                        path2.lineTo(x1, oceanRowY[i + 1]);
+                    }
+                }
+            }
+            // 背光坡面深蓝暗部（正常混合，轻压背景，形成波谷体积）
+            stroke.setColor(withAlpha(0x061B32, 0.18f * rowVis));
+            stroke.setStrokeWidth(Math.max(1.6f * d, (2.2f + 2.6f * p) * d));
+            c.drawPath(oceanWaveDark, stroke);
+            // 朝光坡面三档反光（Additive 已在 fill 上，但 stroke 需要自己的 xfermode）
+            stroke.setXfermode(xferAdd);
+            stroke.setColor(withAlpha(0xD6F1FF, 0.13f * rowVis));
+            stroke.setStrokeWidth(Math.max(1.8f * d, (2.4f + 3.5f * p) * d));
+            c.drawPath(path2, stroke);
+            stroke.setColor(withAlpha(0xE8F8FF, 0.28f * rowVis));
+            stroke.setStrokeWidth(Math.max(1.1f * d, (1.1f + 1.5f * p) * d));
+            c.drawPath(boltMain, stroke);
+            stroke.setColor(withAlpha(0xFFFFFFFF, 0.62f * rowVis));
+            stroke.setStrokeWidth(Math.max(0.8f * d, (0.75f + 0.5f * p) * d));
+            c.drawPath(boltBranch, stroke);
+            stroke.setXfermode(null);
+
+            // 浪尖泡沫光团：局部高点且高度足够才点，数量稀少
+            if (p > 0.16f) {
+                int foamDrawn = 0;
+                for (int i = 1; i < n && foamDrawn < 3; i++) {
+                    float hm = oceanRowH[i];
+                    if (hm > 0.56f && hm > oceanRowH[i - 1] && hm >= oceanRowH[i + 1]) {
+                        float x = w * i / n;
+                        float y = oceanRowY[i];
+                        float pulse = 0.65f + 0.35f * (float) Math.sin(t * 2.2f + i * 1.7f + r * 0.9f);
+                        fill.setXfermode(xferAdd);
+                        drawUnitGlow(c, oceanFoamGlow, x, y + 1.2f * d,
+                                (9f + 38f * p) * d, (1.5f + 4.2f * p) * d,
+                                0.34f * rowVis * pulse);
+                        drawUnitGlow(c, oceanFoamGlow, x - (12f + 26f * p) * d, y + 2.4f * d,
+                                (5f + 20f * p) * d, (1.1f + 2.6f * p) * d,
+                                0.18f * rowVis * pulse);
+                        foamDrawn++;
+                    }
+                }
+                fill.setXfermode(xferAdd);
+            }
+        }
+
+        fill.setXfermode(null);
+        fill.setAlpha(255);
+        stroke.setAlpha(255);
+        stroke.setShader(null);
+        stroke.setStyle(Paint.Style.STROKE);
+    }
+
+    /** 叶子剪影路径（尖头椭圆 + 极淡叶脉，用来画树影和飘落叶影，避免一团黑椭圆）。 */
+    private void buildLeafPath(Path p, float len, float wid) {
+        p.reset();
+        p.moveTo(-len, 0f);
+        p.cubicTo(-len * 0.45f, -wid, len * 0.45f, -wid, len, 0f);
+        p.cubicTo(len * 0.45f, wid, -len * 0.45f, wid, -len, 0f);
+        p.close();
+    }
+
+    private void drawLeafSilhouette(Canvas c, float x, float y, float len, float wid,
+                                    float rotDeg, float alpha) {
+        if (alpha <= 0.004f) return;
+        buildLeafPath(path2, len, wid);
+        c.save();
+        c.translate(x, y);
+        c.rotate(rotDeg);
+        fill.setXfermode(null);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setColor(withAlpha(0xFF24160F, alpha));
+        fill.setAlpha(255);
+        c.drawPath(path2, fill);
+        c.restore();
+    }
+
+    private void drawSoftLeafShadow(Canvas c, float x, float y, float rx, float ry,
+                                    float rotDeg, float alpha) {
+        if (alpha <= 0.003f) return;
+        c.save();
+        c.translate(x, y);
+        c.rotate(rotDeg);
+        drawUnitGlow(c, shadowLeafGrad, 0f, 0f, rx, ry, alpha);
+        c.restore();
+    }
+
+    /** 离屏生成统一的人影剪影位图（头/颈/肩/躯干/双臂/双腿连成一体 + 柔边模糊），避免零散椭圆错乱。 */
+    private void ensureShadowFigure() {
+        if (shadowFigureTried) return;
+        shadowFigureTried = true;
+        try {
+            int bw = 256, bh = 512;
+            Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            Canvas bc = new Canvas(bmp);
+            int ink = 0xFF1B120D;
+            BlurMaskFilter blur = new BlurMaskFilter(4.2f, BlurMaskFilter.Blur.NORMAL);
+            Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            fp.setColor(ink);
+            fp.setStyle(Paint.Style.FILL);
+            fp.setMaskFilter(blur);
+            float cx = 128f;
+            // 头部（略椭圆 + 顶部发量），颈，躯干
+            bc.drawOval(cx - 20f, 54f, cx + 20f, 100f, fp);
+            bc.drawOval(cx - 22f, 52f, cx + 22f, 84f, fp);
+            bc.drawRect(cx - 8f, 94f, cx + 8f, 122f, fp);
+            Path tp = new Path();
+            tp.moveTo(cx - 14f, 112f);
+            tp.cubicTo(cx - 44f, 112f, cx - 52f, 132f, cx - 48f, 160f);
+            tp.cubicTo(cx - 45f, 190f, cx - 36f, 230f, cx - 34f, 262f);
+            tp.lineTo(cx - 41f, 300f);
+            tp.lineTo(cx + 41f, 300f);
+            tp.lineTo(cx + 34f, 262f);
+            tp.cubicTo(cx + 36f, 230f, cx + 45f, 190f, cx + 48f, 160f);
+            tp.cubicTo(cx + 52f, 132f, cx + 44f, 112f, cx + 14f, 112f);
+            tp.close();
+            bc.drawPath(tp, fp);
+            Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            lp.setColor(ink);
+            lp.setStyle(Paint.Style.STROKE);
+            lp.setStrokeCap(Paint.Cap.ROUND);
+            lp.setStrokeJoin(Paint.Join.ROUND);
+            lp.setMaskFilter(blur);
+            // 双腿（左腿略后、右腿略前，站姿自然）
+            lp.setStrokeWidth(31f);
+            bc.drawLine(cx - 20f, 290f, cx - 25f, 385f, lp);
+            bc.drawLine(cx - 25f, 385f, cx - 28f, 452f, lp);
+            bc.drawLine(cx + 18f, 290f, cx + 26f, 386f, lp);
+            bc.drawLine(cx + 26f, 386f, cx + 33f, 455f, lp);
+            // 双脚
+            lp.setStrokeWidth(18f);
+            bc.drawLine(cx - 28f, 461f, cx - 40f, 470f, lp);
+            bc.drawLine(cx + 33f, 463f, cx + 47f, 471f, lp);
+            // 双臂自然下垂
+            lp.setStrokeWidth(20f);
+            bc.drawLine(cx - 42f, 132f, cx - 59f, 196f, lp);
+            bc.drawLine(cx - 59f, 196f, cx - 60f, 250f, lp);
+            bc.drawLine(cx + 42f, 132f, cx + 59f, 196f, lp);
+            bc.drawLine(cx + 59f, 196f, cx + 55f, 244f, lp);
+            shadowFigureBmp = bmp;
+        } catch (Throwable ignored) {
+            shadowFigureBmp = null;
+        }
+    }
+
+    /** 影子：克制的左上暖阳 + 细光束 + 角落清晰叶影/枝影 + 一条完整的人影长投影 + 浮尘。 */
+    /** 4.2.9：预加载树冠叶影位图（左右两套真实枝叶 + 叶片剪影，柔边半透明投影）。 */
+    private void ensureShadowCanopy() {
+        if (shadowCanopyTried) return;
+        shadowCanopyTried = true;
+        try {
+            BitmapFactory.Options opt = new BitmapFactory.Options();
+            opt.inScaled = false;
+            opt.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            shadowCanopyLeft = decodeOceanTex(getContext().getAssets(), "cyr_fx/shadow_canopy_left.png", opt);
+            shadowCanopyRight = decodeOceanTex(getContext().getAssets(), "cyr_fx/shadow_canopy_right.png", opt);
+        } catch (Throwable ignored) {
+            shadowCanopyLeft = null;
+            shadowCanopyRight = null;
+        }
+    }
+
+    private void drawShadowBackdrop(Canvas c, int w, int h, float t) {
+        float d = density;
+        ensureGradients(w, h);
+        ensureLightFxShaders();
+        ensureShadowCanopy();
+        float breath = 0.90f + 0.10f * (float) Math.sin(t * 0.85f);
+
+        // 很克制的暖阳光（金橙色，只在顶部两角，为叶影提供对比，不铺满屏幕）
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setXfermode(xferAdd);
+        drawUnitGlow(c, shadowAmbient, w * 0.10f, h * 0.025f, w * 0.52f, h * 0.20f, 0.14f * breath);
+        drawUnitGlow(c, shadowAmbient, w * 0.94f, h * 0.05f, w * 0.40f, h * 0.15f, 0.09f * breath);
+        fill.setXfermode(null);
+
+        // 树冠叶影：左右两张枝叶剪影位图，从顶部两角探入，随风轻摆（只剩树叶的影子，无人影/无浮尘）
+        if (shadowCanopyLeft != null || shadowCanopyRight != null) {
+            float cw = w * 1.02f;
+            float ch = cw * (560f / 1024f);
+            shadowFigurePaint.setAlpha((int) (255f * (0.50f + 0.07f * breath)));
+            if (shadowCanopyLeft != null) {
+                float swayL = 1.15f * (float) Math.sin(t * 0.52f)
+                        + 0.38f * (float) Math.sin(t * 0.91f + 0.7f);
+                float dxL = 3.2f * d * (float) Math.sin(t * 0.41f + 0.4f);
+                float dyL = 1.8f * d * (float) Math.sin(t * 0.63f + 1.1f);
+                c.save();
+                c.translate(-0.035f * w + dxL, -ch * 0.10f + dyL);
+                c.rotate(swayL, 0f, 0f);
+                c.scale(cw / 1024f, ch / 560f);
+                c.drawBitmap(shadowCanopyLeft, 0f, 0f, shadowFigurePaint);
+                c.restore();
+            }
+            if (shadowCanopyRight != null) {
+                float swayR = -1.25f * (float) Math.sin(t * 0.47f + 1.1f)
+                        - 0.36f * (float) Math.sin(t * 0.86f + 2.0f);
+                float dxR = 3.0f * d * (float) Math.sin(t * 0.38f + 2.2f);
+                float dyR = 1.6f * d * (float) Math.sin(t * 0.58f + 0.3f);
+                c.save();
+                c.translate(w - cw * 0.985f + dxR, -ch * 0.15f + dyR);
+                c.rotate(swayR, cw, 0f);
+                c.scale(cw / 1024f, ch / 560f);
+                c.drawBitmap(shadowCanopyRight, 0f, 0f, shadowFigurePaint);
+                c.restore();
+            }
+        }
+
+        fill.setShader(null);
+        fill.setXfermode(null);
+        fill.setAlpha(255);
+        fill.setStyle(Paint.Style.FILL);
+        stroke.setAlpha(255);
+    }
+
+    /** 4.3.1：加载真实日落海景照片底图；失败则回退旧版纯渐变程序绘制。 */
+    private void ensureSunsetPlate() {
+        if (sunsetPlateTried) return;
+        sunsetPlateTried = true;
+        try {
+            BitmapFactory.Options opt = new BitmapFactory.Options();
+            opt.inScaled = false;
+            opt.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            sunsetPlateBmp = decodeOceanTex(getContext().getAssets(), "cyr_fx/sunset_plate.jpg", opt);
+        } catch (Throwable ignored) {
+            sunsetPlateBmp = null;
+        }
+    }
+
+    private void ensureSunsetPlateScrim(int h) {
+        if (sunsetPlateScrim != null && sunsetPlateScrimH == h) return;
+        sunsetPlateScrimH = h;
+        sunsetPlateScrim = new LinearGradient(0f, 0f, 0f, h,
+                new int[]{0x9A05040A, 0x4005040A, 0x0005040A, 0x0005040A, 0x2605040A, 0x8C05040A},
+                new float[]{0f, 0.20f, 0.34f, 0.66f, 0.84f, 1f}, Shader.TileMode.CLAMP);
+    }
+
+    /** 4.3.1 真实日落：整幅写实日落海景照片为底 + 缓慢呼吸缩放/微平移 + 太阳光晕呼吸 + 海面倒影碎金闪烁 + 上下压暗保证歌词可读。 */
+    private void drawSunsetPlateBackdrop(Canvas c, int w, int h, float t) {
+        float d = density;
+        float breath = 0.90f + 0.10f * (float) Math.sin(t * 0.85f);
+        float zoom = 1.060f + 0.018f * (float) Math.sin(t * 0.11f);
+        float panX = (float) Math.sin(t * 0.07f) * w * 0.006f;
+        float panY = (float) Math.sin(t * 0.05f + 1.2f) * h * 0.003f;
+        float base = Math.max(w / (float) sunsetPlateBmp.getWidth(), h / (float) sunsetPlateBmp.getHeight());
+        float scale = base * zoom;
+
+        c.save();
+        c.translate(w * 0.5f + panX, h * 0.5f + panY);
+        c.scale(scale, scale);
+        c.drawBitmap(sunsetPlateBmp, -sunsetPlateBmp.getWidth() * 0.5f, -sunsetPlateBmp.getHeight() * 0.5f, sunsetPlatePaint);
+        c.restore();
+
+        // 太阳位置（照片构图：水平居中、约 61.5% 高度）
+        float sunX = w * 0.50f, sunY = h * 0.615f, horizon = h * 0.622f;
+
+        // 太阳与地平线的柔和呼吸光晕（极低透明度，只为画面“活”起来，不覆盖照片细节）
+        fill.setStyle(Paint.Style.FILL);
+        fill.setXfermode(xferAdd);
+        drawUnitGlow(c, sunsetHaloWide, sunX, sunY, w * 0.46f, w * 0.34f, 0.085f * breath);
+        drawUnitGlow(c, sunsetHaloTight, sunX, sunY, w * 0.20f, w * 0.15f, 0.070f * breath);
+        drawUnitGlow(c, sunsetHorizonGlow, sunX, horizon, w * 0.62f, h * 0.030f, 0.10f * breath);
+
+        // 海面金色倒影光路上的细碎波光（随播放缓慢闪烁、整体克制，避免变成规则光带）
+        for (int i = 0; i < 12; i++) {
+            float fi = i / 11f;
+            float y = horizon + (0.022f + fi * 0.30f) * h;
+            float spread = w * (0.030f + 0.075f * fi);
+            float ox = (float) Math.sin(t * 1.15f + i * 1.73f) * w * 0.018f * (0.3f + fi);
+            float a = (0.045f + 0.040f * (1f - fi))
+                    * (0.55f + 0.45f * (float) Math.sin(t * 2.1f + i * 1.31f));
+            if (a < 0f) a = 0f;
+            drawUnitGlow(c, sunsetGlint, sunX + ox, y, spread, (1.6f + fi * 2.4f) * d, a);
+        }
+        fill.setXfermode(null);
+
+        // 上下压暗：保证顶部状态栏/中上部歌词与底部控制区可读
+        ensureSunsetPlateScrim(h);
+        fill.setShader(sunsetPlateScrim);
+        fill.setAlpha(255);
+        c.drawRect(0f, 0f, w, h, fill);
+        fill.setShader(null);
+        fill.setAlpha(255);
+        fill.setStyle(Paint.Style.FILL);
+    }
+
+    /** 日落（4.3.1 起优先使用写实照片底图；素材缺失时才回退旧版程序绘制）。 */
+    private void drawSunsetBackdrop(Canvas c, int w, int h, float t) {
+        float d = density;
+        ensureGradients(w, h);
+        ensureLightFxShaders();
+        ensureSunsetPlate();
+        if (sunsetPlateBmp != null) {
+            drawSunsetPlateBackdrop(c, w, h, t);
+            return;
+        }
+        float horizon = h * 0.645f;
+        float sunX = w * 0.50f, sunY = horizon - 18f * d, R = 52f * d;
+
+        fill.setStyle(Paint.Style.FILL);
+        fill.setXfermode(null);
+        fill.setShader(sunsetSky);
+        fill.setAlpha(255);
+        c.drawRect(0f, 0f, w, h, fill);
+        fill.setShader(null);
+
+        // 大气光晕与向上散射的体积光
+        fill.setXfermode(xferAdd);
+        float p1 = 0.92f + 0.08f * (float) Math.sin(t * 0.9f);
+        drawUnitGlow(c, sunsetHaloWide, sunX, sunY, R * 7.4f, R * 4.8f, 0.56f * p1);
+        drawUnitGlow(c, sunsetHaloTight, sunX, sunY, R * 3.1f, R * 2.6f, 0.64f * p1);
+        c.save();
+        c.translate(sunX, sunY);
+        for (int i = 0; i < 9; i++) {
+            float ang = -168f + i * 18f;
+            float len = R * (3.6f + 1.2f * ((i * 3) % 4) / 3f
+                    + 0.5f * (float) Math.sin(t * 1.1f + i * 0.9f));
+            float thick = R * (0.22f + 0.08f * ((i * 5) % 3));
+            c.save();
+            c.rotate(ang);
+            drawUnitGlow(c, sunsetRay, len * 0.55f, 0f, len * 0.55f, thick,
+                    0.13f + 0.05f * (float) Math.sin(t * 1.3f + i));
+            c.restore();
+        }
+        c.restore();
+        fill.setXfermode(null);
+
+        // 落日圆盘：近地平线略扁（1.08 : 0.93），球面受光 + 低空大气消光暗带
+        c.save();
+        c.translate(sunX, sunY);
+        c.scale(R * 1.08f, R * 0.93f);
+        path.reset();
+        path.addCircle(0f, 0f, 1f, Path.Direction.CW);
+        c.clipPath(path);
+        fill.setXfermode(null);
+        fill.setShader(sunsetDisc);
+        fill.setAlpha(252);
+        c.drawCircle(0f, 0f, 1f, fill);
+        fill.setShader(sunsetDiscHaze);
+        fill.setAlpha(210);
+        c.drawRect(-1.05f, 0.20f, 1.05f, 1.05f, fill);
+        fill.setShader(null);
+        fill.setAlpha(255);
+        c.restore();
+
+        // 海面：地平线以下为暗色海，落日前方有断金反射
+        fill.setXfermode(null);
+        fill.setShader(sunsetSeaGrad);
+        c.drawRect(0f, horizon, w, h, fill);
+        fill.setShader(null);
+        fill.setXfermode(xferAdd);
+        drawUnitGlow(c, sunsetHorizonGlow, sunX, horizon, w * 0.80f, h * 0.060f, 0.58f * p1);
+        fill.setXfermode(null);
+
+        // 云层：暗紫云体在上，底缘被落日照成暖橙/玫红（Additive）
+        for (int i = 0; i < SUN_CLOUD_X.length; i++) {
+            float drift = (float) Math.sin(t * 0.26f + i * 1.3f) * w * 0.012f
+                    + ((i & 1) == 0 ? 1f : -1f) * t * 2.0f * d;
+            float cx = w * SUN_CLOUD_X[i] + drift;
+            float cy = h * SUN_CLOUD_Y[i];
+            float cw = w * SUN_CLOUD_W[i];
+            float ch = (9f + 4f * (i % 3)) * d;
+            fill.setXfermode(null);
+            drawUnitGlow(c, sunsetCloudDark, cx, cy - ch * 0.40f, cw, ch * 0.72f, 0.46f);
+            drawUnitGlow(c, sunsetCloudDark, cx - cw * 0.48f, cy - ch * 0.28f,
+                    cw * 0.60f, ch * 0.52f, 0.34f);
+            drawUnitGlow(c, sunsetCloudDark, cx + cw * 0.52f, cy - ch * 0.32f,
+                    cw * 0.56f, ch * 0.48f, 0.32f);
+            fill.setXfermode(xferAdd);
+            drawUnitGlow(c, sunsetCloudGlow, cx, cy + ch * 0.48f, cw * 0.96f, ch * 0.52f, 0.52f);
+            drawUnitGlow(c, sunsetCloudGlow, cx - cw * 0.48f, cy + ch * 0.26f,
+                    cw * 0.46f, ch * 0.42f, 0.34f);
+            drawUnitGlow(c, sunsetCloudGlow, cx + cw * 0.52f, cy + ch * 0.24f,
+                    cw * 0.44f, ch * 0.40f, 0.32f);
+        }
+
+        // 远处低矮山影 + 海面落日反射光柱
+        fill.setXfermode(null);
+        drawUnitGlow(c, sunsetHill, w * 0.10f, horizon + 8f * d, w * 0.36f, h * 0.032f, 0.62f);
+        drawUnitGlow(c, sunsetHill, w * 0.93f, horizon + 10f * d, w * 0.34f, h * 0.030f, 0.56f);
+        fill.setXfermode(xferAdd);
+        int cols = 13;
+        for (int i = 0; i < cols; i++) {
+            float fi = i;
+            float y = horizon + (5f + fi) * h * 0.026f;
+            if (y > h * 0.995f) break;
+            float spread = w * (0.025f + 0.0115f * fi);
+            float ox = (float) Math.sin(t * 1.35f + fi * 1.37f) * w * 0.014f * (0.35f + fi * 0.16f);
+            float a = 0.50f * (1f - fi / (cols + 1f))
+                    * (0.62f + 0.38f * (float) Math.sin(t * 2.3f + fi * 1.1f));
+            drawUnitGlow(c, sunsetGlint, sunX + ox, y, spread, (2.0f + fi * 0.14f) * d, a);
+        }
+        fill.setXfermode(null);
+        fill.setShader(null);
+        fill.setAlpha(255);
+    }
+
+    /** 晚霞：紫红天空 + 玫瑰/珊瑚金/紫云层底缘透光 + 地平线余晖光幕与逆光光柱。 */
+    private void drawEveningGlowBackdrop(Canvas c, int w, int h, float t) {
+        float d = density;
+        ensureGradients(w, h);
+        ensureLightFxShaders();
+        float horizon = h * 0.78f;
+
+        fill.setStyle(Paint.Style.FILL);
+        fill.setXfermode(null);
+        fill.setShader(glowSky);
+        fill.setAlpha(255);
+        c.drawRect(0f, 0f, w, h, fill);
+        fill.setShader(null);
+
+        // 地平线余晖光幕（太阳已落到地平线下）
+        fill.setXfermode(xferAdd);
+        float p = 0.88f + 0.12f * (float) Math.sin(t * 0.7f);
+        drawUnitGlow(c, glowHorizon, w * 0.50f, horizon, w * 0.95f, h * 0.10f, 0.58f * p);
+        drawUnitGlow(c, glowHorizon, w * 0.24f, horizon - h * 0.02f, w * 0.55f, h * 0.055f, 0.32f * p);
+        drawUnitGlow(c, glowHorizon, w * 0.78f, horizon - h * 0.015f, w * 0.55f, h * 0.050f, 0.30f * p);
+
+        // 从地平线下方斜向上方的逆光光柱
+        c.save();
+        c.translate(w * 0.50f, horizon + h * 0.01f);
+        for (int i = 0; i < 7; i++) {
+            float ang = -165f + i * 25f;
+            float len = w * (0.34f + 0.05f * (i % 3));
+            c.save();
+            c.rotate(ang);
+            drawUnitGlow(c, glowRay, len * 0.55f, 0f, len * 0.52f, h * 0.030f,
+                    0.11f + 0.035f * (float) Math.sin(t * 0.9f + i * 1.2f));
+            c.restore();
+        }
+        c.restore();
+
+        // 多层晚霞云：暗紫云体在上，玫瑰/珊瑚金/紫云底缘在下发光，整体缓慢横移
+        for (int i = 0; i < EVE_CLOUD_X.length; i++) {
+            float drift = (float) Math.sin(t * 0.22f + i * 1.17f) * w * 0.010f
+                    + ((i & 1) == 0 ? 1f : -1f) * t * 1.8f * d;
+            float cx = w * EVE_CLOUD_X[i] + drift;
+            float cy = h * EVE_CLOUD_Y[i];
+            float cw = w * EVE_CLOUD_W[i];
+            float ch = (14f + 5f * (i % 3)) * d;
+            fill.setXfermode(null);
+            drawUnitGlow(c, glowCloudShadow, cx, cy - ch * 0.38f, cw, ch * 0.80f, 0.42f);
+            drawUnitGlow(c, glowCloudShadow, cx - cw * 0.46f, cy - ch * 0.20f,
+                    cw * 0.58f, ch * 0.62f, 0.30f);
+            drawUnitGlow(c, glowCloudShadow, cx + cw * 0.48f, cy - ch * 0.24f,
+                    cw * 0.56f, ch * 0.58f, 0.28f);
+            int ci = EVE_CLOUD_C[i];
+            Shader lit = ci == 0 ? glowCloudGold : (ci == 1 ? glowCloudRose : glowCloudViolet);
+            float lift = 0.86f + 0.14f * (float) Math.sin(t * 0.6f + i * 1.7f);
+            fill.setXfermode(xferAdd);
+            drawUnitGlow(c, lit, cx + cw * 0.02f, cy + ch * 0.32f, cw * 0.96f, ch * 0.62f, 0.50f * lift);
+            drawUnitGlow(c, lit, cx - cw * 0.44f, cy + ch * 0.16f, cw * 0.50f, ch * 0.48f, 0.36f * lift);
+            drawUnitGlow(c, lit, cx + cw * 0.50f, cy + ch * 0.14f, cw * 0.50f, ch * 0.46f, 0.34f * lift);
+            drawUnitGlow(c, glowCloudGold, cx, cy + ch * 0.62f, cw * 0.70f, ch * 0.20f,
+                    (ci == 2 ? 0.20f : 0.34f) * lift);
+        }
+
+        // 低矮远山剪影
+        fill.setXfermode(null);
+        drawUnitGlow(c, glowHill, w * 0.14f, horizon + h * 0.045f, w * 0.42f, h * 0.055f, 0.58f);
+        drawUnitGlow(c, glowHill, w * 0.88f, horizon + h * 0.050f, w * 0.40f, h * 0.050f, 0.54f);
+        drawUnitGlow(c, glowHill, w * 0.50f, horizon + h * 0.085f, w * 0.80f, h * 0.050f, 0.46f);
+        fill.setXfermode(null);
+        fill.setShader(null);
+        fill.setAlpha(255);
     }
 
     private void newBolt(int w, int h) {
@@ -2314,6 +3776,122 @@ public final class CyrLyricFxView extends View {
                 fill.setXfermode(null);
                 break;
             }
+            case CyrLyricFxKeywords.FX_SHADOW: {
+                ensureLightFxShaders();
+                ensureStarShaders();
+                if (p.type == 1) {
+                    // 随风飘落的叶影：真正叶形剪影（尖头椭圆），不是黑椭圆团
+                    float a = fade * p.alpha;
+                    drawLeafSilhouette(c, p.x, p.y, p.size, p.size * 0.34f,
+                            (float) Math.toDegrees(p.rot), a);
+                } else {
+                    // 光束里的暖色浮尘
+                    float tw = 0.50f + 0.50f * (float) Math.sin(t * 2.0f + p.phase);
+                    float a = p.alpha * (0.25f + 0.75f * fade) * (0.45f + 0.55f * tw);
+                    float sz = p.size * (0.90f + 0.25f * tw);
+                    fill.setXfermode(xferAdd);
+                    drawUnitGlow(c, shadowDust, p.x, p.y, sz * 5.2f, sz * 5.2f, a * 0.68f);
+                    drawUnitGlow(c, shadowDustCore, p.x, p.y, sz * 1.10f, sz * 1.10f, a * 0.86f);
+                    fill.setXfermode(null);
+                }
+                break;
+            }
+            case CyrLyricFxKeywords.FX_SUNSET: {
+                // 4.3.1：写实日落照片底图上只保留极淡的逆光暖尘，不再画白色星点和明显圆形散景
+                ensureLightFxShaders();
+                float tw = 0.50f + 0.50f * (float) Math.sin(t * 1.9f + p.phase);
+                float a = p.alpha * (0.18f + 0.62f * fade) * (0.40f + 0.60f * tw);
+                float sz = p.size * (0.85f + 0.18f * tw);
+                fill.setXfermode(xferAdd);
+                if (p.type == 1) {
+                    drawUnitGlow(c, sunsetDust, p.x, p.y, sz * 3.4f, sz * 3.4f, a * 0.22f);
+                } else {
+                    drawUnitGlow(c, sunsetDust, p.x, p.y, sz * 3.8f, sz * 3.8f, a * 0.30f);
+                }
+                fill.setXfermode(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_EVENING_GLOW: {
+                ensureLightFxShaders();
+                ensureStarShaders();
+                float tw = 0.50f + 0.50f * (float) Math.sin(t * 1.8f + p.phase);
+                float a = p.alpha * (0.22f + 0.78f * fade) * (0.42f + 0.58f * tw);
+                float sz = p.size * (0.88f + 0.22f * tw);
+                boolean rose = ((p.color >> 16) & 0xFF) > ((p.color >> 8) & 0xFF) + 10;
+                Shader dust = rose ? glowDustRose : glowDustGold;
+                fill.setXfermode(xferAdd);
+                if (p.type == 1) {
+                    drawUnitGlow(c, glowBokeh, p.x, p.y, sz * 2.7f, sz * 2.7f, a * 0.55f);
+                    drawUnitGlow(c, dust, p.x, p.y, sz * 0.90f, sz * 0.90f, a * 0.38f);
+                } else {
+                    drawUnitGlow(c, dust, p.x, p.y, sz * 5.0f, sz * 5.0f, a * 0.72f);
+                    drawUnitGlow(c, starWhite, p.x, p.y, sz * 1.02f, sz * 1.02f, a * 0.84f);
+                }
+                fill.setXfermode(null);
+                break;
+            }
+            case CyrLyricFxKeywords.FX_DANDELION: {
+                ensureNatureShaders();
+                ensureStarShaders();
+                float a = p.alpha * (0.28f + 0.72f * fade);
+                float sz = p.size * (0.94f + 0.06f * (float) Math.sin(t * 1.15f + p.phase));
+                if (p.type == 1) {
+                    // 远处小绒絮 / 逆光光点
+                    fill.setXfermode(xferAdd);
+                    drawUnitGlow(c, dandelionGlow, p.x, p.y, sz * 2.4f, sz * 2.4f, a * 0.55f);
+                    drawUnitGlow(c, starWhite, p.x, p.y, sz * 0.52f, sz * 0.52f, a * 0.78f);
+                    fill.setXfermode(null);
+                    break;
+                }
+                // 逆光柔光
+                fill.setXfermode(xferAdd);
+                drawUnitGlow(c, dandelionGlow, p.x, p.y - sz * 0.15f, sz * 2.0f, sz * 2.0f, a * 0.34f);
+                fill.setXfermode(null);
+                c.save();
+                c.translate(p.x, p.y);
+                c.rotate(p.rot * 38f + (float) Math.sin(t * 0.75f + p.phase) * 9f);
+                // 细长花梗 + 底部瘦果
+                stroke.setColor(withAlpha(0xFFF1E8D2, a * 0.72f));
+                stroke.setStrokeWidth(Math.max(0.7f * d, sz * 0.032f));
+                c.drawLine(0f, 0f, 0f, sz * 0.62f, stroke);
+                fill.setColor(withAlpha(0xFFE6D4A2, a * 0.92f));
+                c.drawOval(-sz * 0.055f, sz * 0.58f, sz * 0.055f, sz * 0.75f, fill);
+                // 冠毛：13 根半透明绒毛从顶端向上呈扇形张开，带一点逆光白边
+                for (int k = 0; k < 13; k++) {
+                    float ang = -1.15f + 2.30f * k / 12f;
+                    float len = sz * (0.86f + 0.14f * (float) Math.cos(ang * 1.6f));
+                    float ex = (float) Math.sin(ang) * len;
+                    float ey = -(float) Math.cos(ang) * len;
+                    stroke.setColor(withAlpha(0xFFFFFCF0, a * (0.50f + 0.28f * (float) Math.cos(ang))));
+                    stroke.setStrokeWidth(Math.max(0.62f * d, sz * 0.026f));
+                    path.reset();
+                    path.moveTo(0f, 0f);
+                    path.quadTo(ex * 0.48f, ey * 0.54f, ex, ey);
+                    c.drawPath(path, stroke);
+                    fill.setColor(withAlpha(0xFFFFFDF5, a * 0.46f));
+                    c.drawCircle(ex, ey, Math.max(0.55f * d, sz * 0.022f), fill);
+                }
+                // 冠毛根部的绒球白芯
+                fill.setColor(withAlpha(0xFFFFF8E6, a * 0.85f));
+                c.drawCircle(0f, 0f, Math.max(1.0f * d, sz * 0.055f), fill);
+                c.restore();
+                break;
+            }
+            case CyrLyricFxKeywords.FX_MIST: {
+                ensureNatureShaders();
+                float a = p.alpha * (0.22f + 0.78f * fade);
+                float sz = p.size * (0.9f + 0.18f * (float) Math.sin(t * 0.55f + p.phase));
+                if (p.type == 1) {
+                    // 极细的水汽亮尘
+                    fill.setXfermode(xferAdd);
+                    drawUnitGlow(c, mistLight, p.x, p.y, sz * 3.2f, sz * 3.2f, a * 0.52f);
+                    fill.setXfermode(null);
+                } else {
+                    drawUnitGlow(c, mistBankCool, p.x, p.y, sz * 2.4f, sz * 1.35f, a * 0.85f);
+                    drawUnitGlow(c, mistBank, p.x + sz * 0.35f, p.y - sz * 0.15f, sz * 1.5f, sz * 0.9f, a * 0.42f);
+                }
+                break;
+            }
             default:
                 break;
         }
@@ -2504,6 +4082,112 @@ public final class CyrLyricFxView extends View {
         lightRingWarm = new RadialGradient(0f, 0f, 1f,
                 new int[]{0x00FFE0A0, 0x00FFE0A0, 0x3CFFE0A0, 0x0CFFE0A0, 0x00FFE0A0},
                 new float[]{0f, 0.70f, 0.84f, 0.92f, 1f}, Shader.TileMode.CLAMP);
+    }
+
+    /** 4.2.6：真实光影新特效（影子 / 日落 / 晚霞）与真实海浪的渐变着色器。 */
+    private void ensureLightFxShaders() {
+        if (lightFxShadersReady) return;
+        lightFxShadersReady = true;
+        // ---- 影子：暖阳光束、柔边人影暗部、树影、浮尘 ----
+        shadowAmbient = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x54FFC46A, 0x2CFFA94A, 0x10FF8A2E, 0x00FF7A1E},
+                new float[]{0f, 0.34f, 0.70f, 1f}, Shader.TileMode.CLAMP);
+        shadowShaft = new RadialGradient(-0.95f, 0f, 2.0f,
+                new int[]{0x46FFD27A, 0x24FFB45A, 0x0EFF943A, 0x00FF8A2E},
+                new float[]{0f, 0.20f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        shadowDust = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xE6FFF0C2, 0x80FFD27A, 0x22FFB04A, 0x00FFB04A},
+                new float[]{0f, 0.26f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        shadowDustCore = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xFFFFFFFF, 0xE6FFFADE, 0x66FFE6A8, 0x00FFE0A0},
+                new float[]{0f, 0.20f, 0.58f, 1f}, Shader.TileMode.CLAMP);
+        shadowLeafGrad = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xCC1C140C, 0x881B130B, 0x301B130B, 0x001B130B},
+                new float[]{0f, 0.48f, 0.82f, 1f}, Shader.TileMode.CLAMP);
+        shadowFigureGrad = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xAA17100A, 0x9217100A, 0x5A17100A, 0x0017100A},
+                new float[]{0f, 0.52f, 0.82f, 1f}, Shader.TileMode.CLAMP);
+
+        // ---- 日落：大气光晕、扁圆落日（左上白热 → 右下暗红）、底缘受光云、海面碎金 ----
+        sunsetHaloWide = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x8CFFD98A, 0x55FF8A4A, 0x24C43A6A, 0x00A82A5A},
+                new float[]{0f, 0.30f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        sunsetHaloTight = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xD8FFF6DC, 0x88FFC25A, 0x38FF7A2E, 0x00FF5A2E},
+                new float[]{0f, 0.30f, 0.68f, 1f}, Shader.TileMode.CLAMP);
+        sunsetDisc = new RadialGradient(-0.26f, -0.34f, 1.38f,
+                new int[]{0xFFFFFFFF, 0xFFFFF7D4, 0xFFFFE08A, 0xFFFFB44A, 0xFFFF7A2E, 0xFFD9441E},
+                new float[]{0f, 0.30f, 0.54f, 0.74f, 0.90f, 1f}, Shader.TileMode.CLAMP);
+        sunsetDiscHaze = new LinearGradient(0f, 0f, 0f, 1f,
+                new int[]{0x00FF8A4A, 0x00FF8A4A, 0x44FF7A3A, 0x88C2401E},
+                new float[]{0f, 0.35f, 0.62f, 1f}, Shader.TileMode.CLAMP);
+        sunsetCloudDark = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xB2351638, 0x70281232, 0x24281232, 0x00281232},
+                new float[]{0f, 0.46f, 0.80f, 1f}, Shader.TileMode.CLAMP);
+        sunsetCloudGlow = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xAAFFB25A, 0x66FF6A4A, 0x24C43A6A, 0x00C43A6A},
+                new float[]{0f, 0.36f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        sunsetRay = new RadialGradient(-0.92f, 0f, 2.05f,
+                new int[]{0x66FFF2C8, 0x33FFB45A, 0x10FF7A3A, 0x00FF6A2E},
+                new float[]{0f, 0.14f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+        sunsetHorizonGlow = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xA8FFD27A, 0x55FF8A4A, 0x18FF6A3A, 0x00FF6A3A},
+                new float[]{0f, 0.34f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        sunsetGlint = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xFFFFF6D8, 0xCCFFE08A, 0x55FFB45A, 0x00FF9A4A},
+                new float[]{0f, 0.28f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        sunsetDust = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xE6FFE6A8, 0x80FFC27A, 0x22FF9A5A, 0x00FF8A4A},
+                new float[]{0f, 0.26f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        sunsetBokeh = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x55FFD59A, 0x38FF9A6A, 0x16D85A7A, 0x00D85A7A},
+                new float[]{0f, 0.42f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        sunsetHill = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xCC24102E, 0xAA1A0A24, 0x50201028, 0x00201028},
+                new float[]{0f, 0.56f, 0.86f, 1f}, Shader.TileMode.CLAMP);
+
+        // ---- 晚霞：余晖光幕、玫瑰/珊瑚金/紫云底缘、暗紫云体、逆光光柱 ----
+        glowHorizon = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xB8FFD08A, 0x77FF7A6A, 0x3CFF4A7A, 0x00C83A8A},
+                new float[]{0f, 0.32f, 0.68f, 1f}, Shader.TileMode.CLAMP);
+        glowCloudGold = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xE0FFD98A, 0x9CFFA05A, 0x38FF6A3A, 0x00FF5A3A},
+                new float[]{0f, 0.34f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        glowCloudRose = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xE0FF9AAE, 0x9CFF5E86, 0x3AC83A7A, 0x00C83A7A},
+                new float[]{0f, 0.34f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        glowCloudViolet = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xD0C88AFF, 0x90A85AE0, 0x3A6A3AC0, 0x006A3AC0},
+                new float[]{0f, 0.34f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        glowCloudShadow = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xB03A1A4A, 0x702A1038, 0x242A1038, 0x002A1038},
+                new float[]{0f, 0.48f, 0.82f, 1f}, Shader.TileMode.CLAMP);
+        glowRay = new RadialGradient(-0.92f, 0f, 2.05f,
+                new int[]{0x5CFFD8B0, 0x30FF9A8A, 0x12FF6A9A, 0x00E05A9A},
+                new float[]{0f, 0.16f, 0.50f, 1f}, Shader.TileMode.CLAMP);
+        glowDustGold = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xF2FFE8B0, 0x90FFD08A, 0x24FFA06A, 0x00FF9A5A},
+                new float[]{0f, 0.26f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        glowDustRose = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xF2FFC2D2, 0x90FF8AAE, 0x24FF5E96, 0x00FF5E96},
+                new float[]{0f, 0.26f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        glowBokeh = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x4CFFC2D2, 0x30FF9AB0, 0x14C86A9A, 0x00C86A9A},
+                new float[]{0f, 0.42f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+        glowHill = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xB82A1438, 0x88200E2C, 0x38201028, 0x00201028},
+                new float[]{0f, 0.56f, 0.86f, 1f}, Shader.TileMode.CLAMP);
+
+        // ---- 真实海浪：水面反光、浪脊碎光、浪尖泡沫 ----
+        oceanHorizonGlow = new RadialGradient(0f, 0f, 1f,
+                new int[]{0x70DFF6FF, 0x337FDFFF, 0x0C7FDFFF, 0x007FDFFF},
+                new float[]{0f, 0.36f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        oceanGlint = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xFFFFFDF0, 0xD8D8F6FF, 0x669FE8FF, 0x009FE8FF},
+                new float[]{0f, 0.26f, 0.62f, 1f}, Shader.TileMode.CLAMP);
+        oceanFoamGlow = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xD8FFFFFF, 0x88E8FAFF, 0x33D0F4FF, 0x00D0F4FF},
+                new float[]{0f, 0.32f, 0.70f, 1f}, Shader.TileMode.CLAMP);
     }
 
     private void ensureStarShaders() {

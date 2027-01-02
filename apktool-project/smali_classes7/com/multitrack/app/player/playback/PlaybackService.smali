@@ -625,6 +625,13 @@
 
     move-result-object v0
 
+    # 4.1.2: 后台/息屏播放启用本地唤醒锁，避免 CPU 休眠导致音频欠载与断续
+    const/4 v1, 0x1
+
+    invoke-virtual {v0, v1}, Landroidx/media3/exoplayer/ExoPlayer$Builder;->setWakeMode(I)Landroidx/media3/exoplayer/ExoPlayer$Builder;
+
+    move-result-object v0
+
     .line 101
     const-wide/16 v1, 0x2710
 
@@ -959,6 +966,9 @@
 
     if-eqz v4, :cond_2
 
+    # 4.2.0：通知栏暂停标记为用户主动暂停
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onUserPause()V
+
     invoke-interface {v0}, Landroidx/media3/common/Player;->pause()V
 
     goto :goto_1
@@ -1218,6 +1228,9 @@
 .method public onTaskRemoved(Landroid/content/Intent;)V
     .locals 2
     .param p1, "rootIntent"    # Landroid/content/Intent;
+
+    # 4.2.3：用户划掉最近任务时保存当前歌曲进度（部分系统此时不走 Activity.onPause）
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->persistProgressNow()V
 
     .line 187
     iget-object v0, p0, Lcom/multitrack/app/player/playback/PlaybackService;->session:Landroidx/media3/session/MediaSession;

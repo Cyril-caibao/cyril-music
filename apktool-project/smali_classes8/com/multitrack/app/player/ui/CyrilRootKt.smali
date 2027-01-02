@@ -181,6 +181,9 @@
 
     check-cast v5, Landroidx/compose/runtime/MutableState;
 
+    # 4.1.3: 注册根路由状态，供 MainActivity.onNewIntent 切换播放页/多轨编辑页
+    invoke-static {v5}, Lcom/cyril/app/DawSwitch;->registerRouteState(Ljava/lang/Object;)V
+
     invoke-interface {v3}, Landroidx/compose/runtime/Composer;->endReplaceableGroup()V
 
     const v6, -0x52b81a1c

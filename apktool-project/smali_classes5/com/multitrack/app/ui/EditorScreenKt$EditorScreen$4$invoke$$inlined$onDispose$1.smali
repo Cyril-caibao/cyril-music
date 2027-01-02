@@ -63,6 +63,13 @@
 
     invoke-static {}, Lcom/cyril/app/CyrUndo;->detach()V
 
+    # 4.1.4：清理编辑器顶部叠加按钮，防止复用 MainActivity 时能量频谱/CYL按钮/电平表残留到播放页
+    invoke-static {}, Lcom/cyril/app/DspButton;->detach()V
+
+    invoke-static {}, Lcom/cyril/app/CyrSpectrum;->detach()V
+
+    invoke-static {}, Lcom/cyril/app/CyrChannelMeter;->detach()V
+
     invoke-static {}, Lcom/cyril/app/CyrMultiChannel;->detach()V
 
     invoke-static {}, Lcom/cyril/app/CyrFusionFx;->detach()V

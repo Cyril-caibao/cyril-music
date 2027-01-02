@@ -12,8 +12,20 @@ import androidx.compose.ui.graphics.RenderEffect;
  * optics run in real time. The page content Column carries this effect (navigation icons and
  * search text are drawn inside the recorded content; the shader only changes glass regions).
  *
- * 4.0.97 additions:
- *  - Strong-but-tuned 7-band spectral dispersion (factor 0.70, down from 0.95).
+ * 4.4.3: touch white light is clipped by the capsule shape coverage (no glow outside the bar).
+ * 4.4.2 alignment with Glasmio:
+ *  - Static 7-band spectral dispersion (0.70) is kept: the bottom bar dispersion is
+ *    part of the expected look.
+ *  - Root cause of the 4.4.0 hard rectangular seam on the player page: the player
+ *    page background layer is semi-transparent (alpha about 0.87), while Glasmio's
+ *    literal nativeGlassAberrate shuffle assumes an opaque source and returns
+ *    (r*a, g*a, b, a*a). That un-premultiplied the colour again inside cgStraight
+ *    (r,g divided by a, blue by a^2), so the whole 18dp dispersion band was ~15-30%
+ *    brighter than the non-dispersion area and ended in a hard contour.
+ *  - cgAberrate now returns properly premultiplied (result*alpha, alpha). For opaque
+ *    sources (alpha=1, all other pages) this is exactly Glasmio's literal output;
+ *    for the semi-transparent player background it removes the seam while keeping
+ *    the same 7-band dispersion fringes and press-lens optics.
  *  - Secondary glass region (uSearchOrigin/uSearchSize/uSearchRadius) for the library and
  *    queue search fields; geometry is reported by CyrSearchGlassDraw (GlobalPositionAware).
  *  - Touch-driven optical response for the bottom bar: finger acts as a convex lens bump in
@@ -48,6 +60,7 @@ public final class CyrComposeClearGlass {
     // Touch optics (bottom bar)
     private static volatile float touchX, touchY, touchE, touchVx, touchVy, touchSpeed;
 
+    // 4.4.2: restore static 7-band dispersion (4.4.1 turning it off removed the bar's look).
     private static final float DISPERSION_FACTOR = 0.70f;
 
     // 4.0.99: Compose content layer only redraws when the host view is invalidated.
@@ -71,6 +84,15 @@ public final class CyrComposeClearGlass {
     public static boolean isSupported() {
         ensureInit();
         return supported && !failed;
+    }
+
+    /** Packaged-level accessors for the local search-field Clear glass layer (4.1.0). */
+    static String shaderSource() {
+        return SRC;
+    }
+
+    static float densityPx() {
+        return lastDensity > 0f ? lastDensity : 2.5f;
     }
 
     private static synchronized void ensureInit() {
@@ -318,7 +340,8 @@ public final class CyrComposeClearGlass {
             + "uniform float2 uTouchDir;\n"
             + "uniform float uTouchSpeed;\n"
             + CyrNativeClearGlsl.FUNCS
-            // Glasmio NativeGlassRefraction.kt nativeGlassAberrate (7-band spectral sampling)
+            // Glasmio NativeGlassRefraction.kt nativeGlassAberrate (7-band spectral sampling),
+            // alpha output fixed to true premultiplied (result*alpha, alpha) for translucent input.
             + "float3 cgAberrateStraight(half4 color) {\n"
             + "    float3 rgb = float3(color.rgb);\n"
             + "    rgb = float3(abs(rgb.r) < 0.000001 ? 0.0 : rgb.r,\n"
@@ -339,9 +362,9 @@ public final class CyrComposeClearGlass {
             + "        alpha += float(sampleColor.a);\n"
             + "    }\n"
             + "    alpha /= 7.0;\n"
-            + "    return half4(result.r * alpha, result.g * alpha, result.b, alpha * alpha);\n"
+            + "    return half4(result * alpha, alpha);\n"
             + "}\n"
-            // One Clear glass rounded-rect region. dispersion ~0.70; allowTouch=1 adds touch lens optics.
+            // One Clear glass rounded-rect region. Glasmio Clear static dispersion = 0; allowTouch=1 adds press lens optics + spectral dispersion.
             + "half4 cgRegion(float2 coord, float2 origin, float2 size, float radius, float dispersion, float allowTouch) {\n"
             + "    float2 q = coord - origin;\n"
             + "    float d = uDensity;\n"
@@ -398,7 +421,8 @@ public final class CyrComposeClearGlass {
             + "        float ringW = 0.050 + 0.030 * flowN;\n"
             + "        float ringV = (tu - ringU) / ringW;\n"
             + "        float ring = exp(-ringV * ringV) * 0.42 * front;\n"
-            + "        float lightMask = (hot + bloom + ring) * e;\n"
+            + "        float glassMask = cgShapeCoverage(sd, n);\n"
+            + "        float lightMask = (hot + bloom + ring) * e * glassMask;\n"
             + "        outPremul += float3(1.0, 0.985, 0.96) * lightMask;\n"
             + "    }\n"
             + "    return half4(float4(clamp(outPremul, float3(0.0), float3(1.0)), clamp(outAlpha, 0.0, 1.0)));\n"

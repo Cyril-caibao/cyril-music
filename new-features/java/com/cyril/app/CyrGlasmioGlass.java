@@ -109,6 +109,27 @@ public final class CyrGlasmioGlass {
         return new GDrawable(host, radiusDp, mode, tintColor, capsule, bar);
     }
 
+    /** 4.1.2: 用调用方提供的局部底图（多轨编辑页）做真实折射，不污染全局 Backdrop。 */
+    public static Drawable createLocal(View host, float radiusDp, int mode, int tintColor,
+                                       boolean capsule, boolean bar, Bitmap backdrop, View backdropHost) {
+        GDrawable d = new GDrawable(host, radiusDp, mode, tintColor, capsule, bar);
+        d.localBmp = backdrop;
+        d.localHost = backdropHost;
+        return d;
+    }
+
+    /** 4.1.3: Compose 多轨编辑器的背景玻璃（局部环境底图 + 窗口偏移，本地画布坐标）。 */
+    public static GDrawable createCompose(View host, float radiusDp, int mode, int tintColor,
+                                         boolean capsule, Bitmap backdrop, View backdropHost, float winX, float winY) {
+        // 0dp 直角面板不能被 GDrawable 构造器默认成 26dp 圆角
+        GDrawable d = new GDrawable(host, radiusDp <= 0f ? 0.001f : radiusDp, mode, tintColor, capsule, false);
+        d.localBmp = backdrop;
+        d.localHost = backdropHost;
+        d.winX = winX;
+        d.winY = winY;
+        return d;
+    }
+
     static Bitmap navAmbient() {
         Bitmap b = navAmbient;
         if (b != null && !b.isRecycled()) return b;
@@ -165,6 +186,10 @@ public final class CyrGlasmioGlass {
         private final int[] loc = new int[2];
         private final int[] loc2 = new int[2];
         private RuntimeShader shader;
+        private Bitmap localBmp;
+        private View localHost;
+        private BitmapShader localSrc;
+        private Bitmap localSrcBmp;
         private BitmapShader src;
         private BitmapShader sharpSrc;
         private int sharpGen = -1;
@@ -174,6 +199,8 @@ public final class CyrGlasmioGlass {
         private boolean selected;
         private boolean enabled = true;
         private boolean dead;
+        // 4.1.3: Compose 节点绘制时，画布本地坐标 0..w 与窗口坐标的偏移（多轨编辑器玻璃）
+        private float winX, winY;
 
         GDrawable(View host, float radiusDp, int material, int tintColor, boolean capsule, boolean bar) {
             this.host = host;
@@ -185,6 +212,11 @@ public final class CyrGlasmioGlass {
             Context c = host != null ? host.getContext() : null;
             this.density = c != null ? c.getResources().getDisplayMetrics().density : 1f;
             paint.setStyle(Paint.Style.FILL);
+        }
+
+        void setWindowOffset(float x, float y) {
+            winX = x;
+            winY = y;
         }
 
         @Override public void draw(Canvas canvas) {
@@ -217,7 +249,30 @@ public final class CyrGlasmioGlass {
                     shader = new RuntimeShader(SRC);
                 }
                 BitmapShader useSrc = null;
-                if (material == MODE_NAV) {
+                BitmapShader local = null;
+                if (localBmp != null && !localBmp.isRecycled() && localHost != null
+                        && localHost.getWidth() > 0 && localHost.getHeight() > 0) {
+                    if (localSrc == null || localSrcBmp != localBmp) {
+                        localSrc = new BitmapShader(localBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                        localSrcBmp = localBmp;
+                    }
+                    int vw = localHost.getWidth();
+                    int vh = localHost.getHeight();
+                    localHost.getLocationInWindow(loc2);
+                    float sc = Math.max(vw / (float) localBmp.getWidth(), vh / (float) localBmp.getHeight());
+                    if (!(sc > 0f)) sc = 1f;
+                    float ox = loc2[0] + (vw - localBmp.getWidth() * sc) * 0.5f;
+                    float oy = loc2[1] + (vh - localBmp.getHeight() * sc) * 0.5f;
+                    v.getLocationInWindow(loc);
+                    mtx.reset();
+                    mtx.setScale(1f / sc, 1f / sc);
+                    mtx.postTranslate((loc[0] + winX - ox) / sc, (loc[1] + winY - oy) / sc);
+                    localSrc.setLocalMatrix(mtx);
+                    local = localSrc;
+                }
+                if (local != null) {
+                    useSrc = local;
+                } else if (material == MODE_NAV) {
                     Bitmap amb = navAmbient();
                     if (amb == null || amb.isRecycled()) return false;
                     if (src == null || srcMode != MODE_NAV) {
@@ -286,7 +341,7 @@ public final class CyrGlasmioGlass {
                 float scrimTop = 0f;
                 float scrimH = 0f;
                 if (material != MODE_NAV) {
-                    View bh = CyrBackdropSharp.host();
+                    View bh = localHost != null ? localHost : CyrBackdropSharp.host();
                     if (bh != null && bh.getHeight() > 0) {
                         bh.getLocationInWindow(loc2);
                         v.getLocationInWindow(loc);

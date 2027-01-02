@@ -290,7 +290,8 @@
 
     move-result-object v7
 
-    const/16 v8, 0xdc
+    # 4.1.9：黑胶唱片机整体放大（上限 220dp → 260dp），唱片/唱臂/星光同比例随画布放大
+    const/16 v8, 0x104
 
     const/4 v9, 0x0
 
@@ -1271,7 +1272,7 @@
 
     move/from16 v13, v52
 
-    invoke-static/range {v7 .. v13}, Lcom/multitrack/app/player/ui/CommonKt;->CoverArt-djqs-MU(Ljava/io/File;FFLandroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+    invoke-static/range {v7 .. v13}, Lcom/cyril/app/CyrVinylCompose;->Cover(Ljava/io/File;FFLandroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 
     invoke-static/range {v53 .. v53}, Landroidx/compose/runtime/ComposerKt;->sourceInformationMarkerEnd(Landroidx/compose/runtime/Composer;)V
 

@@ -938,7 +938,8 @@
     invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
 
     .line 371
-    invoke-interface {v1}, Landroid/content/SharedPreferences$Editor;->apply()V
+    invoke-interface {v1}, Landroid/content/SharedPreferences$Editor;->commit()Z
+    move-result v0
 
     .line 372
     return-void
@@ -2230,12 +2231,16 @@
     .line 340
     .local v0, "sp":Landroid/content/SharedPreferences;
     const-string v2, "ai_treble"
+    # 4.3.1：只要保存过任意键就逐项恢复（缺省键用默认值），不再因缺少 ai_treble 直接跳过
+    invoke-interface {v0}, Landroid/content/SharedPreferences;->getAll()Ljava/util/Map;
 
-    invoke-interface {v0, v2}, Landroid/content/SharedPreferences;->contains(Ljava/lang/String;)Z
+    move-result-object v3
+
+    invoke-interface {v3}, Ljava/util/Map;->isEmpty()Z
 
     move-result v3
 
-    if-nez v3, :cond_0
+    if-eqz v3, :cond_0
 
     return-void
 

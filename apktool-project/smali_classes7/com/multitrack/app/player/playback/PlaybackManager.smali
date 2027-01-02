@@ -876,17 +876,10 @@
 
     move-result v4
 
-    if-nez v4, :cond_5
-
-    const/4 v4, 0x0
-
-    goto :goto_3
-
-    :cond_5
-    const/4 v4, 0x2
+    # 4.1.7：保留单曲循环(1)。原逻辑把所有非 0 都改成 2，切歌/重新应用队列后单曲循环会变成列表循环。
+    invoke-virtual {v1, v4}, Landroidx/media3/session/MediaController;->setRepeatMode(I)V
 
     :goto_3
-    invoke-virtual {v1, v4}, Landroidx/media3/session/MediaController;->setRepeatMode(I)V
 
     .line 439
     const/4 v4, 0x0
@@ -1508,6 +1501,9 @@
     const/16 v8, 0xa
 
     if-le v0, v8, :cond_5
+
+    # 4.2.0：错误自动恢复触发的暂停不抢播
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onInternalPause()V
 
     .line 143
     :try_start_0
@@ -2703,6 +2699,9 @@
     .locals 72
     .param p1, "p"    # Landroidx/media3/common/Player;
 
+    # 4.2.3：播放/暂停/拖动期间每约 2 秒持久化一次进度，防止划掉任务或系统杀进程丢进度
+    invoke-static/range {p0 .. p0}, Lcom/cyril/app/CyrPlaybackGuard;->persistTick(Ljava/lang/Object;)V
+
     .line 491
     move-object/from16 v0, p0
 
@@ -2940,13 +2939,23 @@
     :cyr_lfx_no_song
     invoke-static/range {v27 .. v35}, Lcom/cyril/app/CyrLyricFxBus;->update(JJZJLjava/lang/String;Ljava/lang/String;)V
 
+    # 4.2.3：时间线短暂为空（setMediaItems/prepare/恢复期间）时 currentMediaItem==null，
+    # originalIndexOfCurrent 默认返回 0；不能用这个 0 覆盖刚刚恢复好的 queueCursor，
+    # 否则持久化会把队列游标写回第 0 首。只有存在当前媒体项时才更新游标索引。
     .line 514
+    invoke-interface/range {p1 .. p1}, Landroidx/media3/common/Player;->getCurrentMediaItem()Landroidx/media3/common/MediaItem;
+
+    move-result-object v4
+
+    if-nez v4, :cond_pub_cursor
+
     invoke-direct/range {p0 .. p1}, Lcom/multitrack/app/player/playback/PlaybackManager;->originalIndexOfCurrent(Landroidx/media3/common/Player;)I
 
     move-result v4
 
     iput v4, v0, Lcom/multitrack/app/player/playback/PlaybackManager;->queueCursor:I
 
+    :cond_pub_cursor
     .line 515
     invoke-direct/range {p0 .. p1}, Lcom/multitrack/app/player/playback/PlaybackManager;->applyAutoGain(Landroidx/media3/common/Player;)V
 
@@ -4559,6 +4568,27 @@
 .method public final connect()V
     .locals 5
 
+    # 4.2.4：暂停态划掉任务后 PlaybackService 会 stopSelf 销毁，旧的 MediaController 已断开；
+    # 原实现只判 controller==null 导致永远不再重连、恢复装载到断开控制器上失败。
+    iget-object v1, p0, Lcom/multitrack/app/player/playback/PlaybackManager;->controller:Landroidx/media3/session/MediaController;
+
+    if-eqz v1, :cond_cyr_conn_begin
+
+    invoke-virtual {v1}, Landroidx/media3/session/MediaController;->isConnected()Z
+
+    move-result v2
+
+    if-eqz v2, :cond_cyr_conn_clear
+
+    return-void
+
+    :cond_cyr_conn_clear
+    const/4 v1, 0x0
+
+    iput-object v1, p0, Lcom/multitrack/app/player/playback/PlaybackManager;->controller:Landroidx/media3/session/MediaController;
+
+    :cond_cyr_conn_begin
+
     .line 189
     iget-object v0, p0, Lcom/multitrack/app/player/playback/PlaybackManager;->controller:Landroidx/media3/session/MediaController;
 
@@ -4831,6 +4861,8 @@
 
 .method public final next()V
     .locals 1
+
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onUserTouch()V
 
     .line 278
     iget-object v0, p0, Lcom/multitrack/app/player/playback/PlaybackManager;->controller:Landroidx/media3/session/MediaController;
@@ -5670,6 +5702,8 @@
 .method public final prev()V
     .locals 1
 
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onUserTouch()V
+
     .line 279
     iget-object v0, p0, Lcom/multitrack/app/player/playback/PlaybackManager;->controller:Landroidx/media3/session/MediaController;
 
@@ -5810,6 +5844,20 @@
 
 .method public final restoreLastIfAny(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
     .locals 17
+
+    # 4.4.0：从 CYR/多轨返回播放页的宽限期内（或播放器仍在播放/队列已装载时）禁止“恢复上次队列”把歌曲重新装载成暂停态
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->shouldSkipRestore()Z
+    move-result v0
+    if-eqz v0, :cond_cyr_restore_ok_440
+
+    const/4 v0, 0x0
+    invoke-static {v0}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
+    move-result-object v0
+    return-object v0
+
+    :cond_cyr_restore_ok_440
+    # 4.2.4：恢复前按同步快照修复队列（歌曲重扫换 id/队列被清/进度被写 0 兜底）
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->repairFromSnapshot()V
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "(",
@@ -5869,6 +5917,7 @@
 
     move-result-object v12
 
+    # 4.2.2：移除首次启动恢复入口的 isQueueLoaded 提前返回，避免冷启动被误判为已加载而跳过恢复
     .line 597
     iget v3, v0, Lcom/multitrack/app/player/playback/PlaybackManager$restoreLastIfAny$1;->label:I
 
@@ -6126,6 +6175,8 @@
     .locals 9
     .param p1, "ms"    # J
 
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onUserTouch()V
+
     .line 300
     iget-object v0, p0, Lcom/multitrack/app/player/playback/PlaybackManager;->controller:Landroidx/media3/session/MediaController;
 
@@ -6158,13 +6209,20 @@
 
     invoke-virtual {v0, v1, v2}, Landroidx/media3/session/MediaController;->seekTo(J)V
 
+    # 4.2.3：±10 秒等相对拖动后写入游标
+    const/4 v3, 0x0
+
+    invoke-virtual {p0, v1, v2, v3}, Lcom/multitrack/app/player/playback/PlaybackManager;->persistCursor(JZ)V
+
     .line 302
     return-void
 .end method
 
 .method public final seekTo(J)V
-    .locals 1
+    .locals 3
     .param p1, "ms"    # J
+
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onUserTouch()V
 
     .line 297
     iget-object v0, p0, Lcom/multitrack/app/player/playback/PlaybackManager;->controller:Landroidx/media3/session/MediaController;
@@ -6172,6 +6230,11 @@
     if-eqz v0, :cond_0
 
     invoke-virtual {v0, p1, p2}, Landroidx/media3/session/MediaController;->seekTo(J)V
+
+    # 4.2.3：拖动进度后立即写入游标
+    const/4 v1, 0x0
+
+    invoke-virtual {p0, p1, p2, v1}, Lcom/multitrack/app/player/playback/PlaybackManager;->persistCursor(JZ)V
 
     :cond_0
     return-void
@@ -6380,7 +6443,9 @@
 .end method
 
 .method public final toggle()V
-    .locals 2
+    .locals 4
+
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onUserTouch()V
 
     .line 273
     iget-object v0, p0, Lcom/multitrack/app/player/playback/PlaybackManager;->controller:Landroidx/media3/session/MediaController;
@@ -6401,7 +6466,19 @@
 
     if-eqz v1, :cond_1
 
+    # 4.2.0：界面按钮暂停标记为用户主动暂停，取消返回播放页保护
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onUserPause()V
+
     invoke-virtual {v0}, Landroidx/media3/session/MediaController;->pause()V
+
+    # 4.2.3：暂停时立即把当前位置写入队列游标
+    invoke-virtual {v0}, Landroidx/media3/session/MediaController;->getCurrentPosition()J
+
+    move-result-wide v1
+
+    const/4 v3, 0x0
+
+    invoke-virtual {p0, v1, v2, v3}, Lcom/multitrack/app/player/playback/PlaybackManager;->persistCursor(JZ)V
 
     goto :goto_0
 

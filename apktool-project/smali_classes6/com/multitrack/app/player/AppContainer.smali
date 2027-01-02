@@ -482,6 +482,20 @@
 
 .method private final restoreLastPlayback-IoAF18A(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
     .locals 17
+
+    # 4.4.0：返回播放页宽限期内/播放器仍在播放时跳过恢复队列，避免 activate(autoPlay=false) 把歌暂停
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->shouldSkipRestore()Z
+    move-result v0
+    if-eqz v0, :cond_cyr_restore_ok_441
+
+    sget-object v0, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
+    invoke-static {v0}, Lkotlin/Result;->constructor-impl(Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v0
+    return-object v0
+
+    :cond_cyr_restore_ok_441
+    # 4.2.4：恢复前按同步快照修复队列
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->repairFromSnapshot()V
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "(",
@@ -873,6 +887,19 @@
 
     .line 109
     :cond_0
+    # 4.2.0：非强制刷新且上次扫描已完成（restored=true）时不再重复全量扫描；
+    # 之前 PlayerApp 每次重新进入组合（从多轨/CYR 返回）都会调用 ensureIndexed(false) 触发全盘扫描。
+    if-nez p1, :cond_cyr_scan_allow
+
+    invoke-static {p0}, Lcom/multitrack/app/player/AppContainer;->access$getRestored$p(Lcom/multitrack/app/player/AppContainer;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_cyr_scan_allow
+
+    return-void
+
+    :cond_cyr_scan_allow
     iget-object v0, p0, Lcom/multitrack/app/player/AppContainer;->scanJob:Lkotlinx/coroutines/Job;
 
     const/4 v1, 0x0

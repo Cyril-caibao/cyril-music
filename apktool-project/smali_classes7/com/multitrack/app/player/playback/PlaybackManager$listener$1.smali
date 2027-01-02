@@ -68,7 +68,7 @@
 
 # virtual methods
 .method public onEvents(Landroidx/media3/common/Player;Landroidx/media3/common/Player$Events;)V
-    .locals 4
+    .locals 5
     .param p1, "player"    # Landroidx/media3/common/Player;
     .param p2, "events"    # Landroidx/media3/common/Player$Events;
 
@@ -101,6 +101,16 @@
 
     invoke-static {v1, v2}, Lcom/multitrack/app/player/playback/PlaybackManager;->access$setExpectedIndex$p(Lcom/multitrack/app/player/playback/PlaybackManager;Ljava/lang/Integer;)V
 
+    # 4.2.3：时间线变化时 Media3 会短暂出现 currentMediaItem==null（setMediaItems/prepare 期间），
+    # 此时 originalIndexOfCurrent 默认返回 0，会把内存中刚恢复好的 queueCursor 重置为 0。
+    # 这里先确认确实存在当前媒体项；并且不在时间线事件里写 0 进度（新歌进度由 publish 的
+    # 2 秒节流持久化与暂停/seek/onPause 写入），彻底避免恢复/重排覆盖数据库里的已保存进度。
+    invoke-interface {p1}, Landroidx/media3/common/Player;->getCurrentMediaItem()Landroidx/media3/common/MediaItem;
+
+    move-result-object v4
+
+    if-nez v4, :cond_0
+
     .line 93
     iget-object v1, p0, Lcom/multitrack/app/player/playback/PlaybackManager$listener$1;->this$0:Lcom/multitrack/app/player/playback/PlaybackManager;
 
@@ -111,13 +121,6 @@
     move-result v2
 
     invoke-static {v1, v2}, Lcom/multitrack/app/player/playback/PlaybackManager;->access$setQueueCursor$p(Lcom/multitrack/app/player/playback/PlaybackManager;I)V
-
-    .line 94
-    iget-object v1, p0, Lcom/multitrack/app/player/playback/PlaybackManager$listener$1;->this$0:Lcom/multitrack/app/player/playback/PlaybackManager;
-
-    const-wide/16 v2, 0x0
-
-    invoke-virtual {v1, v2, v3, v0}, Lcom/multitrack/app/player/playback/PlaybackManager;->persistCursor(JZ)V
 
     .line 96
     :cond_0

@@ -5,6 +5,7 @@
 
 # static fields
 .field private static volatile pending:I
+.field private static volatile routeState:Ljava/lang/Object;
 
 
 # direct methods
@@ -44,7 +45,7 @@
 .end method
 
 .method private static launch(Landroid/content/Context;Z)V
-    .locals 2
+    .locals 3
 
     .line 46
     if-nez p0, :cond_0
@@ -54,6 +55,9 @@
     .line 47
     :cond_0
     invoke-static {p1}, Lcom/cyril/app/DawSwitch;->setNextEditing(Z)V
+
+    # 4.1.3: 保存目标路由（false=播放页，true=多轨编辑页），供复用 MainActivity 时 onNewIntent 切换
+    move v2, p1
 
     .line 49
     :try_start_0
@@ -68,9 +72,25 @@
 
     invoke-virtual {p1, v0, v1}, Landroid/content/Intent;->setClassName(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
 
-    .line 51
-    const/high16 v0, 0x10000000
+    const-string v0, "com.cyril.app.extra.EDITING"
 
+    invoke-virtual {p1, v0, v2}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
+
+    .line 51
+    # 4.1.2: 从 CYR/CYL 界面回到播放页时复用已有 MainActivity（CLEAR_TOP|SINGLE_TOP），
+    # 避免 NEW_TASK 在栈顶新建第二个 MainActivity 重置/中断正在播放的歌曲。
+    instance-of v0, p0, Landroid/app/Activity;
+
+    if-eqz v0, :cond_nav_not_activity
+
+    const/high16 v0, 0x24000000
+
+    goto :goto_nav_flags
+
+    :cond_nav_not_activity
+    const/high16 v0, 0x34000000
+
+    :goto_nav_flags
     invoke-virtual {p1, v0}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
 
     .line 52
@@ -171,6 +191,9 @@
     :goto_0
     if-nez v1, :cond_1
 
+    # 4.2.0：进入多轨编辑页前记录主播放器当前是否在播放
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->rememberPlayingState()V
+
     .line 31
     invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 
@@ -259,6 +282,9 @@
 
     return-void
 
+    # 4.2.0：打开 CYR Studio 前记录播放状态并标记离开主界面（兼容系统返回键返回）
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onOpenCyr()V
+
     .line 62
     :cond_0
     :try_start_0
@@ -341,6 +367,8 @@
 
 .method public static openPlayer(Landroid/content/Context;)V
     .locals 1
+    # 4.2.0：返回主播放页前标记
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->markReturnToPlayer()V
 
     .line 43
     const/4 v0, 0x0
@@ -356,5 +384,71 @@
     .line 15
     sput p0, Lcom/cyril/app/DawSwitch;->pending:I
 
+    return-void
+.end method
+
+.method public static registerRouteState(Ljava/lang/Object;)V
+    .locals 1
+
+    sput-object p0, Lcom/cyril/app/DawSwitch;->routeState:Ljava/lang/Object;
+
+    return-void
+.end method
+
+.method public static applyRouteState(Z)V
+    .locals 7
+
+    # 4.2.0：从 CYR/CYL 返回播放页（editing=false）时启动播放状态保护
+    if-nez p0, :cond_cyr_route_no_mark
+
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->markReturnToPlayer()V
+
+    :cond_cyr_route_no_mark
+    sget-object v0, Lcom/cyril/app/DawSwitch;->routeState:Ljava/lang/Object;
+
+    if-nez v0, :cond_0
+
+    return-void
+
+    :cond_0
+    :try_start_0
+    invoke-virtual {v0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v1
+
+    const-string v2, "setValue"
+
+    const/4 v3, 0x1
+
+    new-array v4, v3, [Ljava/lang/Class;
+
+    const/4 v5, 0x0
+
+    const-class v6, Ljava/lang/Object;
+
+    aput-object v6, v4, v5
+
+    invoke-virtual {v1, v2, v4}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+
+    move-result-object v1
+
+    invoke-static {p0}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
+
+    move-result-object v2
+
+    filled-new-array {v2}, [Ljava/lang/Object;
+
+    move-result-object v2
+
+    invoke-virtual {v1, v0, v2}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    goto :goto_0
+
+    :catchall_0
+    move-exception v0
+
+    :goto_0
     return-void
 .end method

@@ -592,17 +592,24 @@
 .end method
 
 .method protected onResume()V
-    .locals 0
+    .locals 1
 
     invoke-super {p0}, Landroidx/activity/ComponentActivity;->onResume()V
 
     invoke-static {p0}, Lcom/cyril/app/CyrPerm;->onResume(Landroid/app/Activity;)V
 
+    # 4.1.7：回前台立即恢复完整 AI 天音与 AutoEQ 自适应
+    const/4 v0, 0x1
+    invoke-static {v0}, Lcom/cyril/app/CyrPlaybackPerf;->setForeground(Z)V
+
+    # 4.2.0：返回播放页后的播放状态保护
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onMainResume()V
+
     return-void
 .end method
 
 .method protected onNewIntent(Landroid/content/Intent;)V
-    .locals 1
+    .locals 2
     .param p1, "intent"    # Landroid/content/Intent;
 
     const-string v0, "intent"
@@ -615,6 +622,24 @@
     .line 68
     invoke-virtual {p0, p1}, Lcom/multitrack/app/MainActivity;->setIntent(Landroid/content/Intent;)V
 
+    # 4.1.3: 从 CYR/CYL 再次进入已存在的 MainActivity 时，按目标路由切换播放页/多轨编辑页
+    const-string v0, "com.cyril.app.extra.EDITING"
+
+    invoke-virtual {p1, v0}, Landroid/content/Intent;->hasExtra(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_route_done
+
+    const/4 v1, 0x0
+
+    invoke-virtual {p1, v0, v1}, Landroid/content/Intent;->getBooleanExtra(Ljava/lang/String;Z)Z
+
+    move-result v1
+
+    invoke-static {v1}, Lcom/cyril/app/DawSwitch;->applyRouteState(Z)V
+
+    :cond_route_done
     .line 69
     invoke-direct {p0, p1}, Lcom/multitrack/app/MainActivity;->handleView(Landroid/content/Intent;)V
 
@@ -685,5 +710,12 @@
 
     .line 98
     :goto_0
+    # 4.2.0：记录离开主界面时是否正在播放
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onMainPause()V
+
+    # 4.1.7：退后台启用后台抗卡顿策略（AutoEQ 冻结自适应 / 电平表降频 / AI 过载自适应直通）
+    const/4 v0, 0x0
+    invoke-static {v0}, Lcom/cyril/app/CyrPlaybackPerf;->setForeground(Z)V
+
     return-void
 .end method

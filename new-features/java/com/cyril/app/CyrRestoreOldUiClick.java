@@ -18,8 +18,16 @@ public final class CyrRestoreOldUiClick implements Function0<Unit> {
             CyrGlassPrefs.setGlasmioUi(ctx, false);
             CyrGlassPrefs.setNavClear(ctx, false);
             CyrGlassPrefs.setLiquid(ctx, true);
-            Toast.makeText(ctx, "已恢复旧版界面：底栏立即恢复，CYR 编码页重启 App 后恢复 4.0.86 旧版界面",
+            // 4.1.7：一键恢复旧版界面时同时关闭黑胶唱片主题，播放页也回到以前版本的方形封面。
+            CyrVinylUi.setEnabledState(false);
+            // 4.1.9：一键恢复旧版界面同时恢复多轨音乐编辑旧版界面（独立开关仍可在设置中单独切换）。
+            CyrEditorOldUi.setOldState(true);
+            Toast.makeText(ctx, "已恢复旧版界面：底栏、搜索栏、CYR 编码页、多轨编辑页与旧版播放页封面均已还原",
                     Toast.LENGTH_LONG).show();
+            // 4.1.2: 立即重建当前界面，让两处 Compose 搜索框圆角(28dp→10dp)与 CYR 页面同步生效；
+            // 播放由 PlaybackService 前台服务承载，重建 Activity 不会停止歌曲。
+            android.app.Activity a = CyrActivityRef.get();
+            if (a != null) a.recreate();
         } catch (Throwable t) {
             Toast.makeText(ctx, "恢复旧版界面失败", Toast.LENGTH_SHORT).show();
         }

@@ -147,6 +147,24 @@ public final class CyrSpectrum {
         }
     }
 
+    /** 4.1.4：离开多轨编辑界面时移除顶部按钮，避免复用 MainActivity 时把按钮带到播放主界面。 */
+    public static void detach() {
+        try {
+            if (sDialog != null) {
+                try { sDialog.dismiss(); } catch (Throwable ignored) { }
+            }
+        } catch (Throwable ignored) { }
+        sDialog = null;
+        Button b = sButton;
+        sButton = null;
+        sActivity = null;
+        try {
+            if (b != null && b.getParent() instanceof ViewGroup) {
+                ((ViewGroup) b.getParent()).removeView(b);
+            }
+        } catch (Throwable ignored) { }
+    }
+
     private static String versionName(Activity a) {
         try {
             return a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;

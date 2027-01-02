@@ -2220,9 +2220,9 @@
 
     move-result-object v18
 
-    sget-object v0, Lcom/multitrack/app/player/ui/PColors;->INSTANCE:Lcom/multitrack/app/player/ui/PColors;
+    sget-object v0, Landroidx/compose/ui/graphics/Color;->Companion:Landroidx/compose/ui/graphics/Color$Companion;
 
-    invoke-virtual {v0}, Lcom/multitrack/app/player/ui/PColors;->getBg-0d7_KjU()J
+    invoke-virtual {v0}, Landroidx/compose/ui/graphics/Color$Companion;->getTransparent-0d7_KjU()J
 
     move-result-wide v19
 
@@ -9545,7 +9545,8 @@
 
     sget-object v2, Landroidx/compose/material/icons/Icons$Rounded;->INSTANCE:Landroidx/compose/material/icons/Icons$Rounded;
 
-    if-eqz v14, :cyr_icon_shuffle
+    # 4.1.7：shuffle 为真才显示随机图标（原来条件写反，导致“顺序/列表循环”显示随机图标、“随机”显示顺序图标）
+    if-nez v14, :cyr_icon_shuffle
 
     const/4 v1, 0x1
 
@@ -9722,7 +9723,9 @@
 
     move-result-object v50
 
-    const/4 v5, 0x6
+    # 4.1.8：label 现在是动态文案，changed 掩码必须传 0，让 ToolAction 运行 composer.changed(label)。
+    # 原来沿用常量文案的 0x6，会把 label 标记为未变化，导致图标已变而下方文字停留在上一模式。
+    const/4 v5, 0x0
 
     const/16 v58, 0x0
 
@@ -12045,7 +12048,8 @@
 
     move-result-object v1
 
-    const/16 v2, 0x12c
+    # 4.1.9：黑胶唱片机整体放大（保留原唱片/唱臂/星光相对比例），上限 300dp → 340dp
+    const/16 v2, 0x154
 
     const/4 v3, 0x0
 

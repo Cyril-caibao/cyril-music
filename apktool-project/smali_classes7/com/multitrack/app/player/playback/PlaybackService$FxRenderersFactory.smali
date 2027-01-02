@@ -110,6 +110,13 @@
 
     move-result-object v0
 
+    # 4.1.7：后台抗卡顿——PCM AudioTrack 缓冲下限提高到 1200ms（频谱同步延迟同步修正）
+    sget-object v1, Lcom/cyril/app/CyrAudioBufferProvider;->INSTANCE:Lcom/cyril/app/CyrAudioBufferProvider;
+    check-cast v1, Landroidx/media3/exoplayer/audio/DefaultAudioSink$AudioTrackBufferSizeProvider;
+    invoke-virtual {v0, v1}, Landroidx/media3/exoplayer/audio/DefaultAudioSink$Builder;->setAudioTrackBufferSizeProvider(Landroidx/media3/exoplayer/audio/DefaultAudioSink$AudioTrackBufferSizeProvider;)Landroidx/media3/exoplayer/audio/DefaultAudioSink$Builder;
+
+    move-result-object v0
+
     .line 209
     invoke-virtual {v0, v6}, Landroidx/media3/exoplayer/audio/DefaultAudioSink$Builder;->setEnableFloatOutput(Z)Landroidx/media3/exoplayer/audio/DefaultAudioSink$Builder;
 

@@ -61,8 +61,7 @@ public class DspActivity extends Activity {
         String p = resolvePath();
         if (p != null) {
             cylPath = p;
-            CyrDspCfg fc = CyrDspTag.loadForFile(new File(p));
-            if (fc != null) cfg = fc;
+            // 4.2.9：面板始终恢复上次调整并保存的均衡器位置，不再被 CYL 文件里的旧参数覆盖
             cylDuration = CyrDspTag.durationSec(new File(p));
         }
 
@@ -96,7 +95,10 @@ public class DspActivity extends Activity {
         cbOn.setTextColor(Color.WHITE);
         cbOn.setChecked(cfg.enabled);
         cbOn.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!binding) dirty = true;
+            if (!binding) {
+                dirty = true;
+                autosavePrefs();
+            }
         });
         root.addView(cbOn);
 
@@ -165,17 +167,13 @@ public class DspActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 4.3.1：只更新当前工程路径/时长显示，绝不再从 CYL 文件读取旧的内嵌 DSP 参数覆盖面板。
+        // 之前的实现会在 onResume 里 loadForFile→cfg=fc→bindUiFromCfg，把刚保存的均衡器位置又刷回旧值。
         if (cylPath == null || !new File(cylPath).exists()) {
             String p = resolvePath();
             if (p != null) {
                 cylPath = p;
                 cylDuration = CyrDspTag.durationSec(new File(p));
-                CyrDspCfg fc = CyrDspTag.loadForFile(new File(p));
-                if (fc != null) {
-                    cfg = fc;
-                    bindUiFromCfg();
-                    rebuildSegList();
-                }
                 updateCylInfo();
                 if (btnWriteCur != null) btnWriteCur.setText("写入当前工程");
                 if (tvStatus != null && cylPath != null) tvStatus.setText("当前工程：" + displayName(cylPath));
@@ -183,6 +181,15 @@ public class DspActivity extends Activity {
         } else {
             updateCylInfo();
         }
+        // 每次回到面板都重新读取已保存的均衡器参数并刷新界面（确保显示的就是上次调整的位置）
+        try {
+            CyrDspCfg saved = CyrDspTag.loadPrefs(this);
+            if (saved != null) {
+                cfg.copyFrom(saved);
+                bindUiFromCfg();
+                rebuildSegList();
+            }
+        } catch (Throwable ignored) { }
         dirty = false;
     }
 
@@ -506,7 +513,9 @@ public class DspActivity extends Activity {
                 if (fromUser) dirty = true;
             }
             @Override public void onStartTrackingTouch(SeekBar sb) {}
-            @Override public void onStopTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) {
+                if (dirty) autosavePrefs();
+            }
         });
         box.addView(t);
         box.addView(s);
@@ -546,6 +555,9 @@ public class DspActivity extends Activity {
                     b.gain = CyrDspCfg.clampGain(p / 2f - 12f);
                     if (u) dirty = true;
                     t.setText(bandText(b));
+                }
+                @Override public void onStopTrackingTouch(SeekBar sb) {
+                    if (dirty) autosavePrefs();
                 }
             });
             box.addView(gain);
@@ -602,6 +614,13 @@ public class DspActivity extends Activity {
         if (v < 0) return 0;
         if (v > 100) return 100;
         return v;
+    }
+
+    /** 4.2.9：每次调整完立即保存均衡器参数（同步落盘），重启应用后回到上次调整的位置。 */
+    private void autosavePrefs() {
+        try {
+            CyrDspTag.savePrefs(this, collect());
+        } catch (Throwable ignored) { }
     }
 
     private CyrDspCfg collect() {

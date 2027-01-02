@@ -21,13 +21,30 @@ public final class CyrPcmBus {
     private static int sChannels = 2;
     private static long sLastFeedAt;
     private static int sSeq;
+    private static volatile boolean sConsumer;
 
     private CyrPcmBus() {
     }
 
+    /** 4.1.2: 播放页频谱是否可见；后台/息屏时音频线程完全跳过 PCM 复制与混音。 */
+    public static void setConsumerActive(boolean active) {
+        sConsumer = active;
+    }
+
+    public static boolean consumerActive() {
+        return sConsumer;
+    }
+
     /** 音频线程调用：写入一段单声道（多声道已混合）的 PCM 浮点采样。 */
-    public static synchronized void push(float[] src, int count, int sampleRate, int channels) {
+    public static void push(float[] src, int count, int sampleRate, int channels) {
+        if (!sConsumer) return;
         if (src == null || count <= 0) return;
+        synchronized (CyrPcmBus.class) {
+            pushLocked(src, count, sampleRate, channels);
+        }
+    }
+
+    private static void pushLocked(float[] src, int count, int sampleRate, int channels) {
         if (count > src.length) count = src.length;
         if (sampleRate > 0) sRate = sampleRate;
         if (channels > 0) sChannels = channels;

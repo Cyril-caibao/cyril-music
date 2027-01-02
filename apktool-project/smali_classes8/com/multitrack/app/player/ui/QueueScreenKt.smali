@@ -1916,7 +1916,10 @@
 
     move-result-object v53
 
-    const/16 v1, 0x1c
+    # 4.1.2: Glasmio 28dp 胶囊 / 旧版 10dp 圆角动态切换
+    invoke-static {}, Lcom/cyril/app/CyrSearchGlassDraw;->searchCornerDpInt()I
+
+    move-result v1
 
     const/4 v3, 0x0
 

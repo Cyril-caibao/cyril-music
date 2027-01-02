@@ -126,6 +126,10 @@ public final class DspInline {
         enable.setText("启用 3D / 均衡器");
         enable.setTextColor(Color.WHITE);
         enable.setChecked(cfg.enabled);
+        enable.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            cfg.enabled = isChecked;
+            autosave();
+        });
         card.addView(enable);
 
         spatial = slider(card, "空间感（耳机环绕）", cfg.spatial);
@@ -277,6 +281,7 @@ public final class DspInline {
 
             @Override
             public void onStopTrackingTouch(SeekBar sb) {
+                autosave();
             }
         });
         box.addView(t);
@@ -326,11 +331,20 @@ public final class DspInline {
 
                 @Override
                 public void onStopTrackingTouch(SeekBar sb) {
+                    autosave();
                 }
             });
             box.addView(gain);
             bandBox.addView(box);
         }
+    }
+
+    /** 4.2.9：松手即保存当前均衡器位置（同步写入），重启后恢复。 */
+    private void autosave() {
+        try {
+            collect();
+            CyrDspTag.savePrefs(act, cfg);
+        } catch (Throwable ignored) { }
     }
 
     private void collect() {

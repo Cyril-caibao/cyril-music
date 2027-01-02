@@ -795,70 +795,10 @@
 
     invoke-static {p1, v0}, Lkotlin/jvm/internal/Intrinsics;->checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V
 
-    .line 225
-    const/4 v0, 0x0
+    # 4.2.0：全量 AutoEQ 前级补偿（原实现只补一半提升，导致持续顶到软限幅）
+    invoke-static {p1}, Lcom/cyril/app/CyrDsp;->autoEqMakeup([F)F
 
-    .line 226
-    .local v0, "peak":F
-    array-length v1, p1
+    move-result v0
 
-    const/4 v2, 0x0
-
-    :goto_0
-    if-ge v2, v1, :cond_1
-
-    aget v3, p1, v2
-
-    .local v3, "v":F
-    cmpl-float v4, v3, v0
-
-    if-lez v4, :cond_0
-
-    move v0, v3
-
-    .end local v3    # "v":F
-    :cond_0
-    add-int/lit8 v2, v2, 0x1
-
-    goto :goto_0
-
-    .line 227
-    :cond_1
-    const/high16 v1, 0x3fc00000    # 1.5f
-
-    cmpg-float v1, v0, v1
-
-    if-gtz v1, :cond_2
-
-    const/high16 v1, 0x3f800000    # 1.0f
-
-    return v1
-
-    .line 228
-    :cond_2
-    float-to-double v1, v0
-
-    const-wide/high16 v3, 0x3ff8000000000000L    # 1.5
-
-    sub-double/2addr v1, v3
-
-    const-wide/high16 v3, 0x3fe0000000000000L    # 0.5
-
-    mul-double/2addr v1, v3
-
-    neg-double v1, v1
-
-    const-wide/high16 v3, 0x4034000000000000L    # 20.0
-
-    div-double/2addr v1, v3
-
-    const-wide/high16 v3, 0x4024000000000000L    # 10.0
-
-    invoke-static {v3, v4, v1, v2}, Ljava/lang/Math;->pow(DD)D
-
-    move-result-wide v1
-
-    double-to-float v1, v1
-
-    return v1
+    return v0
 .end method

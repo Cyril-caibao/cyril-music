@@ -5347,6 +5347,64 @@
 
     invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 
+    # 4.1.7：黑胶唱片主题按钮开关（关闭即恢复以前版本的播放界面）
+    invoke-static {}, Lcom/cyril/app/CyrVinylUi;->isEnabledState()Z
+    move-result v58
+
+    new-instance v0, Lcom/cyril/app/CyrVinylUi$Toggle;
+    invoke-direct {v0}, Lcom/cyril/app/CyrVinylUi$Toggle;-><init>()V
+    move-object/from16 v59, v0
+    check-cast v59, Lkotlin/jvm/functions/Function1;
+
+    move-object/from16 v60, v1
+    const/16 v61, 0x0
+    const-string v56, "\u9ed1\u80f6\u5531\u7247\u4e3b\u9898\uff08\u65e7\u7248\u64ad\u653e\u754c\u9762\uff09"
+    const-string v57, "\u6309\u94ae\u5f00\u5173\uff1a\u5f00\u542f\u65f6\u64ad\u653e\u9875\u663e\u793a\u9ed1\u80f6\u5531\u7247\u673a\uff1b\u5173\u95ed\u5373\u6062\u590d\u4ee5\u524d\u7248\u672c\u7684\u64ad\u653e\u754c\u9762\uff08\u666e\u901a\u65b9\u5f62\u5c01\u9762\uff09"
+
+    invoke-static/range {v56 .. v61}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsToggleRow(Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+
+    # 4.1.9：多轨音乐编辑界面「恢复旧版界面」独立按钮开关
+    invoke-static {}, Lcom/cyril/app/CyrEditorOldUi;->isOldState()Z
+    move-result v58
+
+    new-instance v0, Lcom/cyril/app/CyrEditorOldUi$Toggle;
+    invoke-direct {v0}, Lcom/cyril/app/CyrEditorOldUi$Toggle;-><init>()V
+    move-object/from16 v59, v0
+    check-cast v59, Lkotlin/jvm/functions/Function1;
+
+    move-object/from16 v60, v1
+    const/16 v61, 0x0
+    const-string v56, "\u591a\u8f68\u97f3\u4e50\u7f16\u8f91\u6062\u590d\u65e7\u7248\u754c\u9762"
+    const-string v57, "\u6309\u94ae\u5f00\u5173\uff1a\u5f00\u542f\u540e\u591a\u8f68\u97f3\u4e50\u7f16\u8f91\u754c\u9762\u6062\u590d\u4ee5\u524d\u7248\u672c\u7684\u65e7\u7248\u6df1\u8272\u754c\u9762\uff1b\u5173\u95ed\u5219\u4f7f\u7528 Glasmio \u73bb\u7483\u754c\u9762\uff08\u4e0d\u5f71\u54cd\u4e3b\u754c\u9762\u5176\u4ed6\u9875\u9762\uff09"
+
+    invoke-static/range {v56 .. v61}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsToggleRow(Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+
+    # 4.1.4：播放页唱片机结构设置入口
+    new-instance v0, Lcom/cyril/app/CyrVinylSettingsClick;
+
+    invoke-direct {v0}, Lcom/cyril/app/CyrVinylSettingsClick;-><init>()V
+
+    move-object/from16 v60, v0
+
+    check-cast v60, Lkotlin/jvm/functions/Function0;
+
+    const/16 v62, 0x180
+
+    const/16 v63, 0x0
+
+    move-object/from16 v61, v1
+
+    const/16 v59, 0x1
+
+    const/16 v58, 0x0
+
+    const-string v56, "\u64ad\u653e\u9875\u5531\u7247\u673a"
+
+    const-string v57, "\u628a\u64ad\u653e\u9875\u4e2d\u592e\u5c01\u9762\u6362\u6210\u9ed1\u80f6\u5531\u7247\u673a\uff1a\u9ed1\u80f6\u5531\u7247\u0020\u002f\u0020\u4e2d\u592e\u5706\u5f62\u5c01\u9762\u0020\u002f\u0020\u5531\u81c2\u0020\u002f\u0020\u661f\u5149\uff0c\u53ef\u5f00\u5173\u4e0e\u8c03\u65cb\u8f6c\u901f\u5ea6"
+
+    invoke-static/range {v56 .. v63}, Lcom/multitrack/app/player/ui/ScanSettingsScreenKt;->SettingsRow(Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
+
+
     # 4.0.69：歌词触发特效开关入口（设置 → 界面）
     new-instance v0, Lcom/cyril/app/CyrLyricFxSettingsClick;
 

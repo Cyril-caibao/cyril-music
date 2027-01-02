@@ -261,6 +261,8 @@
 
 .field private final delayR:[F
 
+.field private eqActive:Z
+.field private shelfActive:Z
 .field private final eqL:[Lcom/multitrack/app/player/playback/FxAudioProcessor$Biquad;
 
 .field private final eqR:[Lcom/multitrack/app/player/playback/FxAudioProcessor$Biquad;
@@ -1001,6 +1003,12 @@
     .locals 36
     .param p1, "sr"    # I
 
+    # 4.1.7：后台降低电平表刷新频率（~350ms），避免每 512 帧分配 Reading 触发 GC 卡顿
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackPerf;->allowMeterFlush()Z
+    move-result v0
+    if-nez v0, :cyr_meter_ok
+    return-void
+    :cyr_meter_ok
     .line 665
     move-object/from16 v0, p0
 
@@ -2492,10 +2500,22 @@
 
     if-eqz v13, :cond_1c
 
+    # 4.2.0：后台整体旁路 AutoEQ（自适应分析 + 10 段滤波），前台由 runAutoEq=true 恢复
+    sget-boolean v13, Lcom/cyril/app/CyrPlaybackPerf;->runAutoEq:Z
+
+    if-eqz v13, :cond_1c
+
     invoke-direct {v0, v11, v12}, Lcom/multitrack/app/player/playback/FxAudioProcessor;->feedAnalysis(FF)V
 
     .line 566
     :cond_1c
+    # 4.1.7：EQ 全平直时跳过 10 段双声道双二阶滤波
+    const/16 v14, 0xa
+
+    iget-boolean v13, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->eqActive:Z
+
+    if-eqz v13, :cond_1d
+
     const/4 v13, 0x0
 
     .local v13, "i":I
@@ -2531,6 +2551,10 @@
     .end local v13    # "i":I
     :cond_1d
     iget-boolean v13, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->autoEqOn:Z
+
+    if-eqz v13, :cond_1f
+
+    sget-boolean v13, Lcom/cyril/app/CyrPlaybackPerf;->runAutoEq:Z
 
     if-eqz v13, :cond_1f
 
@@ -2597,6 +2621,13 @@
 
     .line 582
     :cond_1f
+    # 4.1.7：低音架 0dB 时跳过双二阶滤波，直接把原左右声道交给后面的空间/限幅级
+    iget-boolean v9, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->shelfActive:Z
+    if-nez v9, :cyr_shelf_run
+    move v9, v11
+    move v11, v12
+    goto :cyr_shelf_done
+    :cyr_shelf_run
     iget-object v9, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->shelfL:Lcom/multitrack/app/player/playback/FxAudioProcessor$Biquad;
 
     invoke-virtual {v9, v11}, Lcom/multitrack/app/player/playback/FxAudioProcessor$Biquad;->process(F)F
@@ -2615,6 +2646,7 @@
     .line 586
     .end local v12    # "r":F
     .local v11, "r":F
+    :cyr_shelf_done
     iget-boolean v12, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->autoWidthOn:Z
 
     if-eqz v12, :cond_23
@@ -2950,9 +2982,9 @@
 
     .line 621
     .local v5, "or":F
-    iget-boolean v12, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->autoEqOn:Z
-
-    if-eqz v12, :cond_25
+    # 4.2.1：主输出不再强制 softClip，避免均衡器拉满也被软限幅压到 1.0 以下导致剖析页永远不显示过载；
+    # AutoEQ 的过冲保护改由前级全量补偿 + 0.5dB 余量负责，限幅器开启时仍由 limiter 处理。
+    goto :cond_25
 
     .line 625
     const/high16 v12, 0x3f800000    # 1.0f
@@ -3013,6 +3045,10 @@
     .line 637
     .local v14, "aR":F
     :goto_15
+    invoke-static {v13}, Lcom/cyril/app/CyrPlaybackPerf;->cleanPeak(F)F
+    move-result v13
+    invoke-static {v14}, Lcom/cyril/app/CyrPlaybackPerf;->cleanPeak(F)F
+    move-result v14
     iget v3, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->chunkPeakL:F
 
     cmpl-float v3, v13, v3
@@ -3330,6 +3366,18 @@
     .line 320
     .end local v9    # "i":I
     :cond_0
+    # 4.1.7：记录 10 段 EQ / 低音架是否真的非平直，平直时逐样本循环直接跳过
+    invoke-virtual/range {p1 .. p1}, Lcom/multitrack/app/player/playback/AudioFx$Snapshot;->getEq()[F
+    move-result-object v1
+    invoke-static {v1}, Lcom/cyril/app/CyrPlaybackPerf;->eqActive([F)Z
+    move-result v1
+    iput-boolean v1, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->eqActive:Z
+    invoke-virtual/range {p1 .. p1}, Lcom/multitrack/app/player/playback/AudioFx$Snapshot;->getBassDb()F
+    move-result v1
+    invoke-static {v1}, Lcom/cyril/app/CyrPlaybackPerf;->shelfActive(F)Z
+    move-result v1
+    iput-boolean v1, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->shelfActive:Z
+
     iget-object v1, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->shelfL:Lcom/multitrack/app/player/playback/FxAudioProcessor$Biquad;
 
     invoke-virtual/range {p1 .. p1}, Lcom/multitrack/app/player/playback/AudioFx$Snapshot;->getBassDb()F
@@ -4028,6 +4076,9 @@
     move-result v4
 
     iput v4, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->autoEqMakeupTarget:F
+
+    # 4.2.1：曲线与 biquad 更新时同步把前级补偿拉到目标值，避免旧补偿（1.0）配新曲线在数百毫秒内真实削波
+    iput v4, v0, Lcom/multitrack/app/player/playback/FxAudioProcessor;->autoEqMakeup:F
 
     .line 443
     return-void

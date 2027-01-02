@@ -1214,6 +1214,56 @@
 
     iget-wide v2, v1, Lcom/multitrack/app/audio/lavasr/LavaSrStream;->consumed:J
 
+    # 4.2.0：后台整块旁路 LavaSR（STFT/Mel/ONNX 全跳过），保持 outQ 时序直通原始 PCM
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackPerf;->skipAiInference()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_cyr_ai_run
+
+    const/16 v7, 0x2000
+
+    const/4 v0, 0x0
+
+    :goto_cyr_bg_loop
+    if-ge v0, v7, :cond_cyr_bg_done
+
+    int-to-long v8, v0
+
+    add-long/2addr v8, v2
+
+    const/16 v5, 0x300
+
+    int-to-long v10, v5
+
+    sub-long/2addr v8, v10
+
+    invoke-direct {v1, v8, v9}, Lcom/multitrack/app/audio/lavasr/LavaSrStream;->sampleAtL(J)F
+
+    move-result v10
+
+    invoke-direct {v1, v8, v9}, Lcom/multitrack/app/audio/lavasr/LavaSrStream;->sampleAtR(J)F
+
+    move-result v11
+
+    invoke-direct {v1, v10, v11}, Lcom/multitrack/app/audio/lavasr/LavaSrStream;->pushOut(FF)V
+
+    add-int/lit8 v0, v0, 0x1
+
+    goto :goto_cyr_bg_loop
+
+    :cond_cyr_bg_done
+    iget-wide v8, v1, Lcom/multitrack/app/audio/lavasr/LavaSrStream;->consumed:J
+
+    int-to-long v10, v7
+
+    add-long/2addr v8, v10
+
+    iput-wide v8, v1, Lcom/multitrack/app/audio/lavasr/LavaSrStream;->consumed:J
+
+    return-void
+
+    :cond_cyr_ai_run
     const/16 v4, 0x10
 
     iget-object v0, v1, Lcom/multitrack/app/audio/lavasr/LavaSrStream;->narrowband:Ljava/lang/Boolean;
@@ -1444,7 +1494,15 @@
     :goto_5
     const/16 v7, 0x2000
 
+    # 4.1.7：后台检测到 AI 推理超出实时预算后，按同样的 outQ 时序直通原始 PCM（不跳时间轴）
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackPerf;->skipAiInference()Z
+    move-result v8
+    if-nez v8, :cond_7
+
     if-eqz v6, :cond_7
+
+    # 4.1.7：记录后台 AI 推理块耗时，供自适应降载/自动恢复判断
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackPerf;->aiBlockBegin()V
 
     nop
 
@@ -1477,6 +1535,7 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackPerf;->aiBlockEnd()V
     return-void
 
     :catchall_0

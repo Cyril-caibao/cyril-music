@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Shader;
 import android.media.AudioFormat;
 import android.media.AudioManager;
@@ -37,7 +38,7 @@ public final class CyrVisualizerView extends View {
     private static final int FFT_SIZE = 2048;
     private static final float FLOOR_DB = 56f;
     private static final long MIN_SYNC_DELAY_MS = 260L;
-    private static final long MAX_SYNC_DELAY_MS = 780L;
+    private static final long MAX_SYNC_DELAY_MS = 1450L;
     private static final long DEFAULT_SYNC_DELAY_MS = 300L;
     private static final long LIVE_WINDOW_MS = 180L;
     private static final long FRAME_MS = 33L;
@@ -101,6 +102,7 @@ public final class CyrVisualizerView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        CyrGlassEmbed.registerVisualizer(this);
         attached = true;
         windowVisible = true;
         SharedPreferences p = CyrVisualizerPrefs.prefs(getContext());
@@ -115,6 +117,7 @@ public final class CyrVisualizerView extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        CyrGlassEmbed.unregister(this);
         attached = false;
         stopTicker();
         if (prefRegistered) {
@@ -185,12 +188,14 @@ public final class CyrVisualizerView extends View {
         if (!attached || !windowVisible || mode == CyrVisualizerPrefs.MODE_OFF) return;
         if (tickerRunning) return;
         tickerRunning = true;
+        CyrPcmBus.setConsumerActive(true);
         handler.removeCallbacks(tick);
         handler.post(tick);
     }
 
     private void stopTicker() {
         tickerRunning = false;
+        CyrPcmBus.setConsumerActive(false);
         handler.removeCallbacks(tick);
     }
 
@@ -258,6 +263,8 @@ public final class CyrVisualizerView extends View {
                 bufferMs = bufBytes / bytesPerMs;
             }
         } catch (Throwable ignored) { }
+        // 4.1.7：CyrAudioBufferProvider 把后台抗卡顿的 PCM 缓冲下限提高到 1200ms，频谱同步延迟同步对齐
+        if (bufferMs < 1200L) bufferMs = 1200L;
         long outputMs = 0L;
         try {
             AudioManager am = (AudioManager) getContext().getApplicationContext()
@@ -376,21 +383,66 @@ public final class CyrVisualizerView extends View {
     }
 
     @Override
+    public void invalidate() {
+        super.invalidate();
+        // 4.1.2: 让底栏玻璃 RenderNode 每帧重录，采样到最新的频谱柱子
+        CyrGlassEmbed.requestRedraw(this);
+    }
+
+    @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        // 4.1.2: 由玻璃 RenderNode 统一绘制（含折射/色散），独立 View 不再叠画
+        if (CyrGlassEmbed.shouldSkipStandalone()) return;
         if (mode == CyrVisualizerPrefs.MODE_OFF) return;
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        // 完全透明背景（无灰胶囊），全宽柱条从屏幕最底部长起，位于底部导航栏背后
-        float side = dp(4f);
+        // 4.1.4：底行栏为 Clear 玻璃样式时，频谱直接绘制在玻璃胶囊内部（裁切到胶囊圆角内、
+        // 高度铺满胶囊内部），再由渲染底栏玻璃的同一个 RenderEffect 做实时折射与色散；
+        // 关闭玻璃（旧版底部渐变）时保持原来的全宽 128dp 频谱带。
+        boolean glassBar = false;
+        try { glassBar = CyrGlassPrefs.isNavClear(getContext()); } catch (Throwable ignored) { }
+        float areaL = dp(4f);
+        float areaR = w - dp(4f);
+        float bottom;
+        float maxBarH;
+        int clipSave = -1;
+        if (glassBar) {
+            float d = getResources().getDisplayMetrics().density;
+            float bh = navBarHeightPx(d);
+            float barTop = Math.max(0f, h - bh);
+            float sideGap = 10f * d;
+            float l = sideGap, r = w - sideGap;
+            float t = barTop + 2f * d, b = h - 6f * d;
+            if (r - l < 40f * d) { l = 0f; r = w; }
+            if (b - t < 24f * d) { t = barTop; b = h; }
+            if (b - t > 8f * d && r - l > 8f * d) {
+                float rad = Math.min((b - t) * 0.5f, (r - l) * 0.5f);
+                Path clip = new Path();
+                clip.addRoundRect(l, t, r, b, rad, rad, Path.Direction.CW);
+                clipSave = canvas.save();
+                canvas.clipPath(clip);
+                float padX = Math.min(dp(18f), (r - l) * 0.12f);
+                areaL = l + padX;
+                areaR = r - padX;
+                bottom = b - dp(2.5f);
+                maxBarH = Math.max(dp(12f), (b - t) - dp(5f));
+            } else {
+                glassBar = false;
+                bottom = h - dp(1f);
+                maxBarH = Math.max(dp(16f), h - dp(8f));
+            }
+        } else {
+            bottom = h - dp(1f);
+            maxBarH = Math.max(dp(16f), h - dp(8f));
+        }
         float gap = dp(2.2f);
-        float bw = Math.max(dp(2.0f), (w - side * 2f - gap * (BARS - 1)) / BARS);
+        float usableW = Math.max(dp(8f), areaR - areaL);
+        float bw = Math.max(dp(2.0f), (usableW - gap * (BARS - 1)) / BARS);
         float total = bw * BARS + gap * (BARS - 1);
-        float startX = (w - total) / 2f;
-        float bottom = h - dp(1f);
-        float maxBarH = Math.max(dp(16f), h - dp(8f));
+        float startX = areaL + (usableW - total) / 2f;
 
         int[] colors;
         float[] stops;
@@ -425,6 +477,22 @@ public final class CyrVisualizerView extends View {
             canvas.drawRoundRect(left, top, left + bw, bottom, r, r, paint);
         }
         paint.setShader(null);
+        if (clipSave >= 0) {
+            try { canvas.restoreToCount(clipSave); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** 与 CyrNavClearView 相同的底栏高度来源：BottomBarSize.getInset-D9Ej5fM（dp，默认 80dp）。 */
+    private float navBarHeightPx(float density) {
+        float dp = 80f;
+        try {
+            Class<?> c = Class.forName("com.multitrack.app.player.ui.BottomBarSize");
+            Object inst = c.getField("INSTANCE").get(null);
+            Object v = c.getMethod("getInset-D9Ej5fM").invoke(inst);
+            if (v instanceof Float) dp = ((Float) v).floatValue();
+        } catch (Throwable ignored) { }
+        if (dp <= 1f) dp = 80f;
+        return dp * density;
     }
 
     private float dp(float v) {

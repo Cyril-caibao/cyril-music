@@ -317,6 +317,9 @@
     invoke-static {v5, v9, v10}, Lcom/multitrack/app/player/playback/PlaybackManager;->access$setSleepAt$p(Lcom/multitrack/app/player/playback/PlaybackManager;J)V
 
     .line 479
+    # 4.2.0：定时停止触发的暂停不抢播
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->onInternalPause()V
+
     invoke-virtual {v4}, Landroidx/media3/session/MediaController;->pause()V
 
     .line 480

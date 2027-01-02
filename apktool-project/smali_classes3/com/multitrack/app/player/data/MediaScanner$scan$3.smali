@@ -1018,7 +1018,10 @@
 
     .line 50
     .end local v6    # "$i$f$forEach":I
-    move-object v4, v10
+    # 4.2.4：删除前过滤——队列/快照引用的歌曲、文件仍在磁盘的歌曲不删，整库缺失时整批放弃
+    invoke-static {v10}, Lcom/cyril/app/CyrPlaybackGuard;->filterDeletable(Ljava/util/List;)Ljava/util/List;
+
+    move-result-object v4
 
     check-cast v4, Ljava/lang/Iterable;
 

@@ -35,6 +35,15 @@ public final class CyrLyricFxKeywords {
     public static final int FX_CLOUD = 23;
     public static final int FX_MUSIC = 24;
     public static final int FX_NEON = 25;
+    // 4.2.6 新增：真实光影歌词动画
+    public static final int FX_SHADOW = 26;
+    public static final int FX_SUNSET = 27;
+    public static final int FX_EVENING_GLOW = 28;
+    // 4.4.0 新增：蒲公英 / 晨雾 / 飞鸟 / 银河
+    public static final int FX_DANDELION = 29;
+    public static final int FX_MIST = 30;
+    public static final int FX_BIRD = 31;
+    public static final int FX_MILKYWAY = 32;
 
     public static final class Trigger {
         public final int fx;
@@ -51,6 +60,18 @@ public final class CyrLyricFxKeywords {
     }
 
     private static final Trigger[] TRIGGERS = new Trigger[]{
+            new Trigger(FX_SHADOW, "影子", "影子 / 倒影 / 剪影 / 树影 / shadow / silhouette",
+                    "shadow", "shadows", "shadowed", "shadowplay", "silhouette", "silhouettes",
+                    "影子", "倒影", "剪影", "身影", "树影", "人影", "月影", "暗影", "投影", "残影",
+                    "形影", "如影随形", "形影不离", "浮光掠影"),
+            new Trigger(FX_SUNSET, "日落", "日落 / 夕阳 / 落日 / 黄昏 / sunset",
+                    "sunset", "sunsets", "sundown", "dusk", "twilight", "golden hour", "daybreak",
+                    "日落", "落日", "夕阳", "斜阳", "残阳", "黄昏", "日暮", "暮色", "晚照", "日落时分",
+                    "日落西山", "夕阳西下", "落日余晖", "落日熔金"),
+            new Trigger(FX_EVENING_GLOW, "晚霞", "晚霞 / 彩霞 / 霞光 / 火烧云 / afterglow",
+                    "afterglow", "evening glow", "sunset glow", "glowing clouds", "rosy clouds",
+                    "晚霞", "彩霞", "红霞", "霞光", "霞彩", "暮霞", "残霞", "火烧云", "余晖", "晚霞满天",
+                    "晚霞如画", "霞光万道", "霞光万丈"),
             new Trigger(FX_METEOR, "流星", "流星 / 流星雨 / 划过夜空 / meteor / shooting star",
                     "meteor", "meteors", "meteorite", "comet", "comets", "shooting star", "shooting stars",
                     "falling star", "falling stars",
@@ -81,7 +102,7 @@ public final class CyrLyricFxKeywords {
                     "star", "stars", "starry", "starlight", "stardust", "constellation",
                     "sparkle", "sparkles", "sparkling", "twinkle", "twinkles", "twinkling",
                     "glitter", "glittering",
-                    "星", "星星", "星光", "星辰", "星空", "星河", "星海", "星辉", "星芒", "星愿", "星语", "星梦",
+                    "星", "星星", "星光", "星辰", "星空", "星海", "星辉", "星芒", "星愿", "星语", "星梦",
                     "繁星", "小星星", "满天星", "一闪一闪", "闪烁", "闪耀", "璀璨"),
             new Trigger(FX_THUNDER, "雷电", "雷 / 雷电 / 闪电 / thunder / lightning",
                     "thunder", "thunderstorm", "thunderbolt", "lightning", "storm", "storms", "stormy",
@@ -115,7 +136,7 @@ public final class CyrLyricFxKeywords {
                     "ocean", "oceans", "sea", "seas", "wave", "waves", "tide", "tides", "surf",
                     "river", "rivers", "beach", "shore", "seashore",
                     "海", "大海", "海浪", "海浪声", "海洋", "浪", "波浪", "浪花", "浪潮", "浪涛", "潮水", "潮汐",
-                    "海风", "海边", "海水", "海面", "海岸", "海鸥", "深海", "海底", "碧海", "沙滩",
+                    "海风", "海边", "海水", "海面", "海岸", "深海", "海底", "碧海", "沙滩",
                     "河流", "河水", "湖面", "水波"),
             new Trigger(FX_BUBBLE, "气泡", "气泡 / 泡泡 / 泡沫 / 泡影 / bubble / bubbles",
                     "bubble", "bubbles", "bubbly", "bubblegum",
@@ -157,7 +178,26 @@ public final class CyrLyricFxKeywords {
                     "极光", "北极光", "极夜之光", "欧若拉", "极光之夜", "极光舞"),
             new Trigger(FX_FIREFLY, "萤火", "萤火 / 萤火虫 / 流萤 / firefly / fireflies",
                     "firefly", "fireflies", "fireflys", "glowworm", "glowworms",
-                    "萤火", "萤火虫", "流萤", "萤光", "萤火微光", "萤火点点", "提灯萤火")
+                    "萤火", "萤火虫", "流萤", "萤光", "萤火微光", "萤火点点", "提灯萤火"),
+            new Trigger(FX_DANDELION, "蒲公英", "蒲公英 / 蒲公英飞 / dandelion",
+                    "dandelion", "dandelions", "dandelion seed", "dandelion seeds",
+                    "蒲公英", "蒲公英的", "蒲公英飞", "蒲公英种", "绒球花"),
+            new Trigger(FX_MIST, "晨雾", "晨雾 / 薄雾 / 雾气 / 云雾 / mist / fog",
+                    "mist", "mists", "misty", "fog", "fogs", "foggy", "haze", "hazy",
+                    "morning mist", "morning fog", "evening mist",
+                    "雾", "薄雾", "晨雾", "夜雾", "浓雾", "大雾", "迷雾", "雾气", "雾霭", "水雾", "云雾",
+                    "轻雾", "山雾", "雾蒙蒙", "雾里", "雾中", "雾起", "雾散", "如雾"),
+            new Trigger(FX_BIRD, "飞鸟", "飞鸟 / 海鸥 / 白鸽 / 翅膀 / bird / seagull",
+                    "bird", "birds", "birdie", "seagull", "seagulls", "gull", "gulls",
+                    "dove", "doves", "pigeon", "pigeons", "swallow", "swallows", "flock", "flocks",
+                    "wing", "wings", "winged", "soar", "soars", "soaring", "glide", "gliding",
+                    "wild goose", "wild geese",
+                    "鸟", "飞鸟", "鸟儿", "小鸟", "海鸥", "白鸽", "鸽子", "大雁", "鸿雁", "雁群",
+                    "燕子", "春燕", "飞燕", "翅膀", "羽翼", "双翼", "展翅", "飞翔", "翱翔", "盘旋",
+                    "迁徙", "归鸟", "鸟群", "百鸟", "候鸟", "飞鸿", "孤雁"),
+            new Trigger(FX_MILKYWAY, "银河", "银河 / 星河 / 银河系 / milky way / galaxy",
+                    "milky way", "milkyway", "galaxy", "galaxies", "the galaxy",
+                    "银河", "银河系", "星河", "星汉", "银汉", "天河", "银河落", "星河滚烫")
     };
 
     private CyrLyricFxKeywords() { }
@@ -204,7 +244,9 @@ public final class CyrLyricFxKeywords {
     private static boolean isExplicitImagery(int fx) {
         return fx == FX_RAINBOW || fx == FX_AURORA || fx == FX_FIREFLY
                 || fx == FX_METEOR || fx == FX_BUTTERFLY || fx == FX_CLOUD
-                || fx == FX_MUSIC || fx == FX_NEON;
+                || fx == FX_MUSIC || fx == FX_NEON
+                || fx == FX_SHADOW || fx == FX_SUNSET || fx == FX_EVENING_GLOW
+                || fx == FX_DANDELION || fx == FX_MIST || fx == FX_BIRD || fx == FX_MILKYWAY;
     }
 
     /** 触发词在歌词中的起始下标；英文要求词边界，中文直接子串。 */

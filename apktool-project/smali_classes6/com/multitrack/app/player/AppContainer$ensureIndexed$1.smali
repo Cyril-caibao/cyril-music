@@ -481,6 +481,25 @@
 
     .line 120
     .end local p1    # "n":I
+    # 4.2.0：主播放器已有队列时跳过恢复（避免 activate(autoPlay=false) 重新装载并暂停正在播放的歌）
+    invoke-static {}, Lcom/cyril/app/CyrPlaybackGuard;->isQueueLoaded()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_cyr_restore_check
+
+    # 已跳过恢复也标记 restored，避免下次回到播放页再次全量扫描
+    iget-object p1, v3, Lcom/multitrack/app/player/AppContainer$ensureIndexed$1;->this$0:Lcom/multitrack/app/player/AppContainer;
+
+    const/4 v2, 0x1
+
+    invoke-static {p1, v2}, Lcom/multitrack/app/player/AppContainer;->access$setRestored$p(Lcom/multitrack/app/player/AppContainer;Z)V
+
+    sget-object p1, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
+
+    return-object p1
+
+    :cond_cyr_restore_check
     iget-object p1, v3, Lcom/multitrack/app/player/AppContainer$ensureIndexed$1;->this$0:Lcom/multitrack/app/player/AppContainer;
 
     invoke-static {p1}, Lcom/multitrack/app/player/AppContainer;->access$getRestored$p(Lcom/multitrack/app/player/AppContainer;)Z

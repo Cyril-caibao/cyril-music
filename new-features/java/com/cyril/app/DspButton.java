@@ -114,6 +114,20 @@ public final class DspButton {
         }
     }
 
+    /** 4.1.4：离开多轨编辑界面时移除 CYL 3D/EQ 按钮与电平表，避免留在复用的 MainActivity 播放页上。 */
+    public static void detach() {
+        try { CyrSpectrum.detach(); } catch (Throwable ignored) { }
+        try { CyrChannelMeter.detach(); } catch (Throwable ignored) { }
+        Button b = sButton;
+        sButton = null;
+        sActivity = null;
+        try {
+            if (b != null && b.getParent() instanceof ViewGroup) {
+                ((ViewGroup) b.getParent()).removeView(b);
+            }
+        } catch (Throwable ignored) { }
+    }
+
     /** 刷新 CYL 按钮显隐：只有当前编辑器工程确实导入过 CYL 才显示。 */
     private static void refreshVisibility(Activity a) {
         refreshVisibility(a, false);

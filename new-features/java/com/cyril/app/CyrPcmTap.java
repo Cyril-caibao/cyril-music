@@ -41,7 +41,7 @@ public final class CyrPcmTap extends BaseAudioProcessor {
         int bps = sampleBytes(encoding);
         int frameBytes = bps * channels;
 
-        if (frameBytes > 0) {
+        if (frameBytes > 0 && CyrPcmBus.consumerActive()) {
             int frames = (lim - pos) / frameBytes;
             if (frames > 0) {
                 if (mono.length < frames) mono = new float[frames];

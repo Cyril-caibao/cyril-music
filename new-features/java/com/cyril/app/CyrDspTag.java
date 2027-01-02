@@ -156,8 +156,10 @@ public final class CyrDspTag {
 
     public static void savePrefs(Context c, CyrDspCfg cfg) {
         if (c == null || cfg == null) return;
+        // 4.2.9：同步 commit 落盘，避免调整均衡器后立刻划掉应用/进程被杀导致 SharedPreferences 没写完、
+        // 重启后均衡器回到旧位置
         c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString("cfg", cfg.toJson()).apply();
+                .edit().putString("cfg", cfg.toJson()).commit();
         CyrPlay.invalidateDspCache();
     }
 

@@ -18,7 +18,7 @@ fi
 APKTOOL="$ROOT/tools/apktool.jar"
 PROJ="$ROOT/apktool-project"
 OUT="$ROOT/dist"
-NAME="CyrilMusic-v3.63-ai-4.0.99"
+NAME="CyrilMusic-v3.63-ai-4.4.3"
 UNSIGNED="$OUT/${NAME}-unsigned.apk"
 ALIGNED="$OUT/${NAME}-aligned.apk"
 SIGNED="$OUT/${NAME}.apk"

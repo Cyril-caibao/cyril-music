@@ -88,6 +88,8 @@ public final class CyrComposeGlassDraw {
     static final class GlassNode extends Modifier.Node implements DrawModifierNode {
         @Override public void draw(ContentDrawScope scope) {
             drawCalls++;
+            // 4.1.2: 本帧若走 fallback，独立频谱/特效 View 自行绘制；成功录制后再置 true
+            CyrGlassEmbed.setEmbedActive(false);
             DrawContext dc = scope.getDrawContext();
             androidx.compose.ui.graphics.Canvas composeCanvas = dc.getCanvas();
             android.graphics.Canvas orig = AndroidCanvas_androidKt.getNativeCanvas(composeCanvas);
@@ -147,6 +149,8 @@ public final class CyrComposeGlassDraw {
             try {
                 dc.setCanvas(recCanvas);
                 scope.drawContent();
+                // 4.1.2: 频谱/歌词特效进入同一录制画布，由 Clear Shader 真实折射+色散
+                CyrGlassEmbed.drawInto(rec, w, h);
                 recorded = true;
                 recordOk++;
             } catch (Throwable t) {
@@ -170,6 +174,7 @@ public final class CyrComposeGlassDraw {
                 appliedOnce = true;
                 lastDrawOk = true;
                 lastError = "";
+                CyrGlassEmbed.setEmbedActive(true);
             } catch (Throwable t) {
                 lastDrawOk = false;
                 noteError("draw", t);
